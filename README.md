@@ -25,6 +25,8 @@ pinboard capabilities
 
 Windows에서는 가상 환경 활성화에 `.venv\Scripts\activate`를 사용하세요.
 
+모델을 `data/model_cache`에 준비한 로컬 설치에서는 `bash scripts/run_local_full.sh`로 저장된 사건과 GeoCLIP·PLONK·Florence-2·MegaLoc 기능을 함께 켤 수 있습니다. 기본 주소는 `http://127.0.0.1:8788`이고, 인자로 포트를 변경할 수 있습니다. 이 스크립트는 모델 파일을 내려받지 않으며, 누락된 경로가 있으면 시작 전에 알려줍니다.
+
 - **ExifTool**: GPS 등 메타데이터 추출을 보강합니다. 설치되지 않아도 Pillow가 지원하는 EXIF를 읽습니다.
 - **Tesseract OCR**: 사진 속 텍스트를 추출합니다. 한국어 인식에는 `kor` 언어 데이터를 별도 설치하세요. 기본 설정은 설치된 `kor`, `eng` 중 사용 가능한 언어를 선택합니다. `OSINT_PINBOARD_OCR_LANG=eng`로 변경할 수 있습니다.
 - **GeoCLIP**: `python -m pip install '.[geo]'`로 설치합니다. 이 저장소에 모델 가중치는 포함되지 않습니다. 최초 추론 시 CLIP 모델 파일을 내려받으므로 인터넷 연결과 수 GB의 여유 공간, 메모리가 필요합니다. 설치 여부는 `pinboard capabilities`에 표시됩니다. 별도 Python 환경에서 실행하려면 그 환경에 OSINT Pinboard와 GeoCLIP을 설치하고 `OSINT_PINBOARD_GEOCLIP_PYTHON`에 해당 Python 경로를 지정하세요.

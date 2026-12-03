@@ -166,6 +166,18 @@ def analyze_photo(path: Path) -> PhotoAnalysis:
 
 
 def geoclip_available() -> bool:
+    python = os.environ.get("OSINT_PINBOARD_GEOCLIP_PYTHON")
+    if python and Path(python).expanduser().absolute() != Path(sys.executable).absolute():
+        try:
+            result = subprocess.run(
+                [python, "-c", "import importlib.util, sys; sys.exit(0 if "
+                 "all(importlib.util.find_spec(name) for name in ('geoclip', 'osint_pinboard')) "
+                 "else 1)"],
+                capture_output=True, timeout=10, check=False,
+            )
+            return result.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
     return importlib.util.find_spec("geoclip") is not None
 
 
@@ -180,8 +192,8 @@ def predict_locations(path: Path) -> list[dict[str, float]]:
     if result.returncode != 0:
         raise RuntimeError((result.stderr or result.stdout).strip()[-600:] or "GeoCLIP failed")
     try:
-        data = json.loads(result.stdout)
-    except ValueError as exc:
+        data = json.loads(result.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
         raise RuntimeError("GeoCLIP returned invalid JSON") from exc
     if "error" in data:
         raise RuntimeError(data["error"])

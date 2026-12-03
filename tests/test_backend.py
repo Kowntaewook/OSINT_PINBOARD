@@ -5,14 +5,22 @@ import json
 import math
 import shutil
 import subprocess
+import sys
+import types
 import zipfile
+from pathlib import Path
 
 import pytest
+import httpx
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from osint_pinboard.api import create_app
 from osint_pinboard.cli import main
+from osint_pinboard import providers
+from osint_pinboard.geo_worker import unique_candidates
+from osint_pinboard.photos import geoclip_available, predict_locations
+from osint_pinboard.photos import PhotoAnalysis
 from osint_pinboard.providers import PROVIDERS
 from osint_pinboard.types import Finding, LookupResult
 
@@ -98,6 +106,197 @@ def test_lookup_persists_source_and_run_without_network(api, monkeypatch):
     assert failed["sources"]["failure"]["status"] == "error"
     assert any(run["provider"] == "failure" and run["status"] == "error"
                for run in client.get(f"/api/cases/{case_id}").json()["runs"])
+
+
+def test_profiles_from_different_services_can_be_reviewed_separately(api, monkeypatch):
+    client, _ = api
+    case_id = client.post("/api/cases", json={"title": "Two profiles"}).json()["id"]
+
+    def fake_fetch(url):
+        if "api.github.com" in url:
+            return {"login": "sameuser", "html_url": "https://github.com/sameuser"}
+        return [{"username": "sameuser", "web_url": "https://gitlab.com/sameuser"}]
+
+    monkeypatch.setattr(providers, "fetch_json", fake_fetch)
+    result = client.post(f"/api/cases/{case_id}/lookup",
+                         json={"value": "sameuser", "sources": ["github", "gitlab"]})
+    assert result.status_code == 200
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    profiles = {item["value"]: item for item in snapshot["entities"] if item["type"] == "profile"}
+    assert set(profiles) == {"https://github.com/sameuser", "https://gitlab.com/sameuser"}
+    assert len(snapshot["links"]) == 2
+    github_id = profiles["https://github.com/sameuser"]["id"]
+    assert client.patch(f"/api/entities/{github_id}/review",
+                        json={"status": "confirmed"}).status_code == 200
+    current = client.get(f"/api/cases/{case_id}").json()
+    statuses = {item["value"]: item["review_status"] for item in current["entities"] if item["type"] == "profile"}
+    assert statuses == {"https://github.com/sameuser": "confirmed",
+                        "https://gitlab.com/sameuser": "unreviewed"}
+
+
+def test_email_local_part_case_is_preserved(api):
+    client, _ = api
+    case_id = client.post("/api/cases", json={"title": "Email identity"}).json()["id"]
+    for value in ("Smith@Example.org", "smith@example.org"):
+        response = client.post(f"/api/cases/{case_id}/entities", json={"type": "email", "value": value})
+        assert response.status_code == 201
+    values = {item["value"] for item in client.get(f"/api/cases/{case_id}").json()["entities"]}
+    assert values == {"Smith@example.org", "smith@example.org"}
+
+
+def test_cloudflare_dns_uses_documented_accept_header(monkeypatch):
+    observed = []
+    original_client = httpx.Client
+
+    def respond(request):
+        observed.append(request.headers["accept"])
+        return httpx.Response(200, json={"Answer": []})
+
+    def client_with_mock(*args, **kwargs):
+        kwargs["transport"] = httpx.MockTransport(respond)
+        return original_client(*args, **kwargs)
+
+    monkeypatch.setattr(providers.httpx, "Client", client_with_mock)
+    assert providers.dns("example.org").status == "empty"
+    assert providers.email_domain("user@example.org").status == "ok"
+    assert observed == ["application/dns-json"] * 4
+
+
+def test_geoclip_duplicate_coordinates_are_not_saved_twice():
+    points = [(54.31, -2.23), (54.31, -2.23), (45.32, -122.76), (48.86, 2.29)]
+    scores = [0.5, 0.4, 0.3, 0.2]
+    assert unique_candidates(points, scores) == [
+        {"latitude": 54.31, "longitude": -2.23, "score": 0.5},
+        {"latitude": 45.32, "longitude": -122.76, "score": 0.3},
+        {"latitude": 48.86, "longitude": 2.29, "score": 0.2},
+    ]
+
+
+def test_geoclip_worker_keeps_dependency_messages_out_of_json(monkeypatch, capsys):
+    from osint_pinboard import geo_worker
+
+    class FakeGeoCLIP:
+        gps_gallery = [None] * 100
+
+        def __init__(self):
+            print("No supported GPU was found.")
+
+        def predict(self, image_path, top_k):
+            assert image_path == "sample.jpg"
+            assert top_k == 100
+            return [(48.8582, 2.2945)], [0.5]
+
+    module = types.ModuleType("geoclip")
+    module.GeoCLIP = FakeGeoCLIP
+    monkeypatch.setitem(sys.modules, "geoclip", module)
+    monkeypatch.setattr(sys, "argv", ["geo_worker", "sample.jpg"])
+    assert geo_worker.main() == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["candidates"][0]["latitude"] == 48.8582
+    assert "No supported GPU" in captured.err
+
+
+def test_predict_locations_accepts_old_worker_status_line(monkeypatch):
+    monkeypatch.setattr("osint_pinboard.photos.subprocess.run", lambda *args, **kwargs:
+                        subprocess.CompletedProcess(args, 0,
+                                                    'No supported GPU was found.\n{"candidates": [{"latitude": 48.8, "longitude": 2.2, "score": 0.1}]}\n',
+                                                    ""))
+    assert predict_locations(Path("sample.jpg"))[0]["latitude"] == 48.8
+
+
+def test_capabilities_check_configured_geoclip_python(monkeypatch):
+    monkeypatch.setenv("OSINT_PINBOARD_GEOCLIP_PYTHON", "/private/tmp/separate-geo-python")
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr("osint_pinboard.photos.subprocess.run", fake_run)
+    assert geoclip_available() is True
+    assert calls[0][0] == "/private/tmp/separate-geo-python"
+    assert calls[0][0] != sys.executable
+
+
+def test_ocr_place_search_creates_sourced_candidate_and_compares_model(api, monkeypatch):
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "OCR landmark"}).json()["id"]
+    monkeypatch.setattr("osint_pinboard.service.analyze_photo",
+                        lambda path: PhotoAnalysis({}, None, "Eiffel Tower", "ok: eng"))
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("tower.jpg", jpeg(), "image/jpeg")}).json()
+    model_place = app.state.board.store.add_location(photo["id"], 48.8592, 2.2932,
+                                                      "geoclip", score=0.01)
+
+    def wiki_response(url):
+        assert "gsrsearch=Eiffel+Tower" in url
+        return {"query": {"pages": {
+            "9232": {"title": "Eiffel Tower", "index": 1,
+                     "coordinates": [{"lat": 48.85822222, "lon": 2.2945}]},
+            "12232": {"title": "Gustave Eiffel", "index": 2},
+        }}}
+
+    monkeypatch.setattr("osint_pinboard.clues.fetch_json", wiki_response)
+    response = client.post(f"/api/photos/{photo['id']}/clues/search")
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "ok"
+    assert result["phrases"] == ["Eiffel Tower"]
+    assert len(result["locations"]) == 1
+    candidate = result["locations"][0]
+    assert candidate["method"] == "ocr_wikipedia"
+    assert candidate["review_status"] == "unreviewed"
+    assert candidate["evidence"]["source_url"] == "https://en.wikipedia.org/wiki/Eiffel_Tower"
+    assert candidate["evidence"]["ocr_phrase"] == "Eiffel Tower"
+    assert candidate["evidence"]["nearest_model_candidate"]["location_id"] == model_place["id"]
+    assert candidate["evidence"]["nearest_model_candidate"]["distance_km"] < 0.2
+    assert client.post(f"/api/photos/{photo['id']}/clues/search").json()["locations"] == []
+    assert len(client.get(f"/api/cases/{case_id}").json()["locations"]) == 2
+
+
+def test_ocr_clue_gets_model_distance_when_prediction_runs_later(api, monkeypatch):
+    client, _ = api
+    case_id = client.post("/api/cases", json={"title": "Reverse order"}).json()["id"]
+    monkeypatch.setattr("osint_pinboard.service.analyze_photo",
+                        lambda path: PhotoAnalysis({}, None, "Eiffel Tower", "ok: eng"))
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("tower.jpg", jpeg(), "image/jpeg")}).json()
+    monkeypatch.setattr("osint_pinboard.clues.fetch_json", lambda url: {"query": {"pages": {
+        "9232": {"title": "Eiffel Tower", "index": 1,
+                 "coordinates": [{"lat": 48.85822222, "lon": 2.2945}]}}}})
+    clue = client.post(f"/api/photos/{photo['id']}/clues/search").json()["locations"][0]
+    assert "nearest_model_candidate" not in clue["evidence"]
+    monkeypatch.setattr("osint_pinboard.service.predict_locations",
+                        lambda path: [{"latitude": 48.8592, "longitude": 2.2932, "score": 0.01}])
+    predicted = client.post(f"/api/photos/{photo['id']}/predict").json()["locations"][0]
+    updated = next(place for place in client.get(f"/api/cases/{case_id}").json()["locations"]
+                   if place["id"] == clue["id"])
+    assert updated["evidence"]["nearest_model_candidate"]["location_id"] == predicted["id"]
+
+
+def test_reanalysis_adds_later_ocr_without_losing_review(api, monkeypatch):
+    client, _ = api
+    case_id = client.post("/api/cases", json={"title": "Later OCR"}).json()["id"]
+    monkeypatch.setattr("osint_pinboard.service.analyze_photo",
+                        lambda path: PhotoAnalysis({}, None, "", "unavailable"))
+    data = jpeg()
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("street.jpg", data, "image/jpeg")}).json()
+    location = client.post(f"/api/photos/{photo['id']}/locations",
+                           json={"latitude": 48.8582, "longitude": 2.2945}).json()
+    client.patch(f"/api/locations/{location['id']}/review", json={"status": "confirmed"})
+
+    monkeypatch.setattr("osint_pinboard.service.analyze_photo",
+                        lambda path: PhotoAnalysis({}, None, "Eiffel Tower", "ok: eng"))
+    assert client.post(f"/api/cases/{case_id}/photos",
+                       files={"file": ("street.jpg", data, "image/jpeg")}).json()["ocr_text"] == ""
+    updated = client.post(f"/api/photos/{photo['id']}/analyze").json()
+    assert updated["id"] == photo["id"]
+    assert updated["ocr_text"] == "Eiffel Tower"
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    assert next(place for place in snapshot["locations"] if place["id"] == location["id"])["review_status"] == "confirmed"
+    assert any(obs["source"] == "tesseract" and obs["data"]["text"] == "Eiffel Tower"
+               for obs in snapshot["observations"])
 
 
 def test_photo_candidates_and_bundle(api, monkeypatch):

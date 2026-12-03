@@ -2,7 +2,7 @@
 
 사진과 공개 출처의 단서를 한 사건에 모으는 로컬 OSINT 백엔드입니다. 현재는 **CLI와 REST API**를 제공합니다. GUI는 추후 작업 범위입니다.
 
-사진을 넣으면 EXIF GPS와 촬영 정보를 읽고, Tesseract가 설치되어 있으면 간판·표지 등의 글자를 OCR로 추출합니다. 선택적으로 [GeoCLIP](https://github.com/VicenteVivan/geo-clip)을 설치하면 사진만으로 위치 후보를 생성할 수 있습니다. 결과는 출처와 근거, 검토 상태와 함께 저장됩니다. GPS나 모델 예측이 실제 촬영지를 보장하지는 않습니다.
+사진을 넣으면 EXIF GPS와 촬영 정보를 읽고, Tesseract가 설치되어 있으면 간판·표지 등의 글자를 OCR로 추출합니다. 선택적으로 [GeoCLIP](https://github.com/VicenteVivan/geo-clip)을 설치하면 사진만으로 위치 후보를 생성할 수 있습니다. `photo clues`를 실행하면 OCR에서 읽은 장소명을 Wikipedia의 좌표 있는 문서와 대조합니다. 결과는 출처와 근거, 검토 상태와 함께 저장됩니다. GPS·모델·문서 좌표 중 어느 것도 실제 촬영지를 보장하지는 않습니다.
 
 ## 설치
 
@@ -13,7 +13,7 @@ git clone https://github.com/Kowntaewook/OSINT_PINBOARD.git
 cd OSINT_PINBOARD
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e .
+python -m pip install .
 pinboard capabilities
 ```
 
@@ -21,7 +21,7 @@ Windows에서는 가상 환경 활성화에 `.venv\Scripts\activate`를 사용�
 
 - **ExifTool**: GPS 등 메타데이터 추출을 보강합니다. 설치되지 않아도 Pillow가 지원하는 EXIF를 읽습니다.
 - **Tesseract OCR**: 사진 속 텍스트를 추출합니다. 한국어 인식에는 `kor` 언어 데이터를 별도 설치하세요. 기본 설정은 설치된 `kor`, `eng` 중 사용 가능한 언어를 선택합니다. `OSINT_PINBOARD_OCR_LANG=eng`로 변경할 수 있습니다.
-- **GeoCLIP**: `python -m pip install -e '.[geo]'`로 설치합니다. 모델 실행에는 메모리와 시간이 필요하고 최초 사용 시 모델 파일을 받을 수 있습니다. 설치 여부는 `pinboard capabilities`에 표시됩니다. 별도 Python 환경에서 실행하려면 `OSINT_PINBOARD_GEOCLIP_PYTHON`에 그 Python 실행 파일 경로를 지정하세요.
+- **GeoCLIP**: `python -m pip install '.[geo]'`로 설치합니다. 이 저장소에 모델 가중치는 포함되지 않습니다. 최초 추론 시 CLIP 모델 파일을 내려받으므로 인터넷 연결과 수 GB의 여유 공간, 메모리가 필요합니다. 설치 여부는 `pinboard capabilities`에 표시됩니다. 별도 Python 환경에서 실행하려면 그 환경에 OSINT Pinboard와 GeoCLIP을 설치하고 `OSINT_PINBOARD_GEOCLIP_PYTHON`에 해당 Python 경로를 지정하세요.
 
 ## CLI 빠른 시작
 
@@ -31,12 +31,14 @@ pinboard case list
 pinboard photo add CASE_ID ./street.jpg
 pinboard case show CASE_ID
 pinboard photo predict PHOTO_ID
+pinboard photo clues PHOTO_ID
+pinboard photo analyze PHOTO_ID
 pinboard location add PHOTO_ID 37.5665 126.9780 --label "지도 대조 후보" --evidence "간판과 건물 외형을 수동 비교"
 pinboard location review LOCATION_ID confirmed
 pinboard export CASE_ID ./case-bundle.zip
 ```
 
-각 명령은 JSON을 출력합니다. `CASE_ID`, `PHOTO_ID`, `LOCATION_ID`는 이전 명령의 결과에서 얻습니다. `photo predict`에는 GeoCLIP 설치가 필요합니다. 사진에 GPS가 있으면 `photo add` 과정에서 `exif` 위치 후보가 자동으로 생깁니다. 단서가 부족하면 후보가 없거나 틀릴 수 있으므로 `location review`로 사람이 판단을 기록하세요.
+각 명령은 JSON을 출력합니다. `CASE_ID`, `PHOTO_ID`, `LOCATION_ID`는 이전 명령의 결과에서 얻습니다. `photo predict`에는 GeoCLIP 설치가 필요합니다. 사진에 GPS가 있으면 `photo add` 과정에서 `exif` 위치 후보가 자동으로 생깁니다. `photo clues`는 별도 실행 시에만 OCR 문구를 Wikipedia API에 보내며, 문서 제목과 OCR 문구가 비슷하고 문서에 좌표가 있을 때 후보로 저장합니다. GeoCLIP 후보와의 거리는 두 작업을 어느 순서로 실행해도 근거에 남습니다. OCR 설치나 언어 데이터 추가 후에는 `photo analyze`로 같은 사진을 다시 분석할 수 있으며 기존 위치 후보와 검토 기록은 유지됩니다. Wikipedia 문서 좌표는 랜드마크의 위치일 수 있으므로 촬영 지점과 혼동하지 마세요. 단서가 부족하면 후보가 없거나 틀릴 수 있으므로 `location review`로 사람이 판단을 기록하세요.
 
 공개 출처 조회는 요청했을 때만 실행됩니다.
 
@@ -50,6 +52,8 @@ pinboard lookup CASE_ID user@example.org --type email --source email_domain
 ```
 
 지원 출처는 Cloudflare DNS, RDAP, crt.sh 인증서 로그, Shodan InternetDB, GitHub 공개 프로필, GitLab 공개 프로필입니다. 조회 결과가 비거나 호출 제한에 걸려도 실행 기록에 상태를 남깁니다. 동일한 사용자 이름이 여러 서비스에 있다는 사실만으로 동일 인물임을 확정하지 마세요.
+
+GitHub와 GitLab 프로필은 별개의 엔터티로 저장해 각각 검토할 수 있습니다. 이전 버전에서 조회한 사용자 이름의 관찰은 그대로 보존되므로, 이전 사건의 서비스별 계정 판단은 다시 조회해 확인하세요. 이메일 주소는 `@` 앞부분의 대소문자를 보존합니다.
 
 수동 근거도 남길 수 있습니다.
 
@@ -80,6 +84,8 @@ pinboard token
 | 공개 출처 조회 | `POST /api/cases/{case_id}/lookup` |
 | 사진 업로드 | `POST /api/cases/{case_id}/photos` (`multipart/form-data`, `file`) |
 | 사진 파일·모델 후보 | `GET /api/photos/{photo_id}/file`, `POST /api/photos/{photo_id}/predict` |
+| 사진 재분석 | `POST /api/photos/{photo_id}/analyze` |
+| OCR 장소명 조회 | `POST /api/photos/{photo_id}/clues/search` |
 | 위치 후보·검토 | `POST /api/photos/{photo_id}/locations`, `PATCH /api/locations/{location_id}/review` |
 | 출처 및 설치 상태 | `GET /api/sources`, `GET /api/capabilities` |
 | ZIP 내보내기 | `GET /api/cases/{case_id}/bundle` |
@@ -90,15 +96,15 @@ CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `m
 
 - 사건, 엔터티, 관찰, 관계, 사진, 위치 후보, 조회 실행 기록을 SQLite에 저장합니다. 관찰마다 출처 URL과 수집 시간을 남깁니다.
 - 사진은 로컬 `uploads/`에 보관합니다. JPEG, PNG, WebP, TIFF, HEIC을 허용하며 업로드 크기 제한은 20 MB입니다. HEIC 판독에는 해당 형식을 지원하는 Pillow 또는 ExifTool이 필요합니다.
-- 위치 후보는 `exif`, `geoclip`, `manual` 중 생성 방법을 표시하고, 검토 상태를 별도로 보관합니다. GeoCLIP 점수는 순위 신호이며 검증된 정확도나 확률로 해석하면 안 됩니다.
-- 업로드와 분석만으로 공개 조회 서비스에 사진을 전송하지 않습니다. 공개 출처 조회는 `lookup` 명령이나 API 호출 시에만 외부 요청을 보냅니다.
+- 위치 후보는 `exif`, `geoclip`, `ocr_wikipedia`, `manual` 중 생성 방법을 표시하고, 검토 상태를 별도로 보관합니다. GeoCLIP 점수는 순위 신호이며 검증된 정확도나 확률로 해석하면 안 됩니다. OCR 장소명 검색은 [MediaWiki 검색·좌표 API](https://www.mediawiki.org/wiki/API:Search) 결과를 근거로 쓰며, 건물의 외형이나 도로 표지를 독립적으로 식별하는 기능은 아직 없습니다.
+- 업로드와 기본 분석만으로 공개 조회 서비스에 사진을 전송하지 않습니다. `lookup`은 조회 대상을 해당 서비스에, `photo clues`는 OCR 문구를 Wikipedia에 보내므로 요청 전에 확인하세요.
 - 사건 내보내기에는 원본 사진과 EXIF 위치가 포함될 수 있습니다. 공유 전 내용을 확인하세요.
 
 ## 개발 확인
 
 ```bash
-python -m pip install -e '.[test]'
+python -m pip install '.[test]'
 python -m pytest -q
 ```
 
-테스트는 외부 조회를 모의 처리하며 사건 관리, 근거 저장, 사진 업로드, 위치 후보, ZIP 내보내기, CLI를 확인합니다. ExifTool이 있을 때는 실제 GPS EXIF 추출도 검사합니다.
+테스트는 외부 조회를 모의 처리하며 사건 관리, 근거 저장, 사진 업로드, 위치 후보, ZIP 내보내기, CLI를 확인합니다. ExifTool이 있을 때는 실제 GPS EXIF 추출도 검사합니다. GeoCLIP은 선택 의존성이며 기본 테스트에는 무거운 모델 실행을 넣지 않았습니다.

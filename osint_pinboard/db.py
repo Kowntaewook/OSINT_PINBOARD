@@ -263,6 +263,17 @@ class Store:
             row = self.conn.execute("SELECT * FROM photos WHERE id=?", (photo_id,)).fetchone()
         return decode(row, "metadata")
 
+    def update_photo_analysis(self, photo_id: str, metadata: dict[str, Any],
+                              ocr_text: str, ocr_status: str) -> dict[str, Any]:
+        photo = self.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        with self.transaction() as db:
+            db.execute("UPDATE photos SET metadata=?, ocr_text=?, ocr_status=? WHERE id=?",
+                       (json.dumps(metadata, ensure_ascii=False), ocr_text, ocr_status, photo_id))
+        self.touch(photo["case_id"])
+        return self.get_photo(photo_id)  # type: ignore[return-value]
+
     def delete_photo(self, photo_id: str) -> str:
         photo = self.get_photo(photo_id)
         if not photo:
@@ -283,7 +294,7 @@ class Store:
             raise ValueError("Coordinates out of range")
         if score is not None and not (math.isfinite(score) and 0 <= score <= 1):
             raise ValueError("Score must be between 0 and 1")
-        if method not in {"exif", "geoclip", "manual"}:
+        if method not in {"exif", "geoclip", "ocr_wikipedia", "manual"}:
             raise ValueError("Invalid location method")
         location_id = new_id()
         with self.transaction() as db:
@@ -298,6 +309,18 @@ class Store:
         with self.lock:
             row = self.conn.execute("SELECT * FROM locations WHERE id=?", (location_id,)).fetchone()
         return decode(row, "evidence")
+
+    def update_location_evidence(self, location_id: str, evidence: dict[str, Any]) -> dict[str, Any]:
+        location = self.get_location(location_id)
+        if not location:
+            raise KeyError("Location not found")
+        with self.transaction() as db:
+            db.execute("UPDATE locations SET evidence=? WHERE id=?",
+                       (json.dumps(evidence, ensure_ascii=False), location_id))
+        photo = self.get_photo(location["photo_id"])
+        if photo:
+            self.touch(photo["case_id"])
+        return self.get_location(location_id)  # type: ignore[return-value]
 
     def set_location_review(self, location_id: str, status: str) -> dict[str, Any]:
         if status not in {"unreviewed", "confirmed", "rejected"}:

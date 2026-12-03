@@ -76,6 +76,10 @@ def parser() -> argparse.ArgumentParser:
     show.add_argument("photo_id")
     predict = photo.add_parser("predict")
     predict.add_argument("photo_id")
+    analyze = photo.add_parser("analyze", help="Rerun metadata and OCR without deleting evidence")
+    analyze.add_argument("photo_id")
+    clues = photo.add_parser("clues", help="Search OCR place names in Wikipedia")
+    clues.add_argument("photo_id")
     delete = photo.add_parser("delete")
     delete.add_argument("photo_id")
 
@@ -158,6 +162,10 @@ def main(argv: list[str] | None = None) -> int:
                     raise KeyError("Photo not found")
             elif args.action == "predict":
                 result = board.predict_photo(args.photo_id)
+            elif args.action == "analyze":
+                result = board.reanalyze_photo(args.photo_id)
+            elif args.action == "clues":
+                result = board.search_photo_clues(args.photo_id)
             else:
                 board.delete_photo(args.photo_id)
                 result = {"ok": True}

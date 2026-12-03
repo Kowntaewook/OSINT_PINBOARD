@@ -12,6 +12,7 @@ from typing import Any
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from . import __version__
+from .clues import distance_km, ocr_phrases, search_wikipedia_places
 from .db import Store, now
 from .photos import MAX_PHOTO_BYTES, analyze_photo, geoclip_available, image_type, predict_locations, validate_photo
 from .providers import PROVIDERS
@@ -33,6 +34,15 @@ def _token(root: Path) -> str:
         except FileExistsError:
             pass
     return token_file.read_text(encoding="utf-8").strip()
+
+
+def _nearest_model_candidate(place: dict[str, Any], model_places: list[dict[str, Any]]) -> dict[str, Any]:
+    nearest = min(model_places, key=lambda candidate: distance_km(
+        (place["latitude"], place["longitude"]),
+        (candidate["latitude"], candidate["longitude"])))
+    return {"location_id": nearest["id"], "distance_km": round(distance_km(
+        (place["latitude"], place["longitude"]),
+        (nearest["latitude"], nearest["longitude"])), 3)}
 
 
 class Pinboard:
@@ -158,9 +168,87 @@ class Pinboard:
                 score=score if score is not None and 0 <= score <= 1 else None,
                 evidence={"model": "GeoCLIP", "raw_score": score, "note": "Ranking signal, not verified probability"},
             ))
+        if locations:
+            case_locations = self.store.snapshot(photo["case_id"])["locations"]
+            model_places = [place for place in case_locations
+                            if place["photo_id"] == photo_id and place["method"] == "geoclip"]
+            for clue in case_locations:
+                if clue["photo_id"] == photo_id and clue["method"] == "ocr_wikipedia":
+                    evidence = {**clue["evidence"],
+                                "nearest_model_candidate": _nearest_model_candidate(clue, model_places)}
+                    if evidence != clue["evidence"]:
+                        self.store.update_location_evidence(clue["id"], evidence)
         self.store.add_run(photo["case_id"], photo["entity_id"], "geoclip", "ok",
                            f"{len(locations)} candidates", now())
         return {"photo_id": photo_id, "locations": locations}
+
+    def reanalyze_photo(self, photo_id: str) -> dict[str, Any]:
+        photo = self.store.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        started = now()
+        analysis = analyze_photo(self.photo_path(photo_id))
+        metadata = {**photo["metadata"], **analysis.metadata}
+        ocr_text = analysis.ocr_text or photo["ocr_text"]
+        ocr_status = analysis.ocr_status if analysis.ocr_text or not photo["ocr_text"] else photo["ocr_status"]
+        updated = self.store.update_photo_analysis(photo_id, metadata, ocr_text, ocr_status)
+        if metadata != photo["metadata"]:
+            self.store.add_observation(photo["case_id"], photo["entity_id"], "metadata",
+                                       "Photo metadata reanalyzed", None, analysis.metadata)
+        if analysis.ocr_text and analysis.ocr_text != photo["ocr_text"]:
+            self.store.add_observation(photo["case_id"], photo["entity_id"], "tesseract",
+                                       "Text detected on reanalysis", None,
+                                       {"text": analysis.ocr_text, "status": analysis.ocr_status})
+        existing_exif = any(location["photo_id"] == photo_id and location["method"] == "exif"
+                            for location in self.store.snapshot(photo["case_id"])["locations"])
+        if analysis.gps and not existing_exif:
+            self.store.add_location(photo_id, *analysis.gps, method="exif",
+                                    label="Embedded GPS", evidence={"source": "image metadata"})
+        status = "error" if analysis.ocr_status.startswith("error") else "ok"
+        self.store.add_run(photo["case_id"], photo["entity_id"], "photo_analysis", status,
+                           f"OCR: {analysis.ocr_status}; GPS: {bool(analysis.gps)}; "
+                           f"previous OCR retained: {bool(photo['ocr_text'] and not analysis.ocr_text)}", started)
+        return updated
+
+    def search_photo_clues(self, photo_id: str) -> dict[str, Any]:
+        photo = self.store.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        started = now()
+        phrases = ocr_phrases(photo["ocr_text"])
+        previous = [place for place in self.store.snapshot(photo["case_id"])["locations"]
+                    if place["photo_id"] == photo_id]
+        model_places = [place for place in previous if place["method"] == "geoclip"]
+        seen = {place["evidence"].get("source_url") for place in previous
+                if place["method"] == "ocr_wikipedia"}
+        locations: list[dict[str, Any]] = []
+        errors: list[str] = []
+        for phrase in phrases:
+            try:
+                places = search_wikipedia_places(phrase)
+            except Exception as exc:
+                errors.append(f"{phrase}: {type(exc).__name__}: {exc}")
+                continue
+            for place in places:
+                if place["source_url"] in seen:
+                    continue
+                seen.add(place["source_url"])
+                evidence: dict[str, Any] = {
+                    "ocr_phrase": place["ocr_phrase"], "title_similarity": place["title_similarity"],
+                    "source_url": place["source_url"], "query_url": place["query_url"],
+                    "note": "Article coordinate is a named-place clue, not proof of camera position",
+                }
+                if model_places:
+                    evidence["nearest_model_candidate"] = _nearest_model_candidate(place, model_places)
+                locations.append(self.store.add_location(
+                    photo_id, place["latitude"], place["longitude"], "ocr_wikipedia",
+                    label=place["title"], evidence=evidence,
+                ))
+        status = "ok" if locations else "error" if errors and len(errors) == len(phrases) else "empty"
+        self.store.add_run(photo["case_id"], photo["entity_id"], "ocr_wikipedia", status,
+                           f"{len(phrases)} OCR phrases; {len(locations)} places; {len(errors)} errors", started)
+        return {"photo_id": photo_id, "status": status, "phrases": phrases,
+                "locations": locations, "errors": errors}
 
     def photo_path(self, photo_id: str) -> Path:
         photo = self.store.get_photo(photo_id)

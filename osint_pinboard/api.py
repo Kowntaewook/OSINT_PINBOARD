@@ -194,6 +194,14 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def predict(photo_id: str):
         return board.predict_photo(photo_id)
 
+    @app.post("/api/photos/{photo_id}/analyze", dependencies=protected)
+    def reanalyze(photo_id: str):
+        return board.reanalyze_photo(photo_id)
+
+    @app.post("/api/photos/{photo_id}/clues/search", dependencies=protected)
+    def search_photo_clues(photo_id: str):
+        return board.search_photo_clues(photo_id)
+
     @app.post("/api/photos/{photo_id}/locations", dependencies=protected, status_code=201)
     def add_location(photo_id: str, body: LocationIn):
         return board.store.add_location(photo_id, body.latitude, body.longitude,

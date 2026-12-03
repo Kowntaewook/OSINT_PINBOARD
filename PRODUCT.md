@@ -6,7 +6,7 @@ OSINT Pinboard is a local investigation workspace. An investigator creates a cas
 
 - Python service, CLI, and local REST API. The graphical interface is deferred at the user's request.
 - Public-source lookups for domains, IP addresses, email domains, and GitHub/GitLab usernames.
-- Photo ingestion, metadata and OCR extraction, optional GeoCLIP predictions, manual location candidates, and review decisions.
+- Photo ingestion, metadata and OCR extraction, optional GeoCLIP predictions, operator-initiated Wikipedia place lookup from OCR text, manual location candidates, and review decisions.
 - SQLite case storage and portable JSON/ZIP exports.
 
 ## Assumptions

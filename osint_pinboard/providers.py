@@ -19,10 +19,10 @@ class ProviderError(Exception):
     pass
 
 
-def fetch_json(url: str, max_bytes: int = MAX_RESPONSE) -> Any:
+def fetch_json(url: str, max_bytes: int = MAX_RESPONSE, *, accept: str = "application/json") -> Any:
     try:
         with httpx.Client(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=True,
-                          headers={"User-Agent": USER_AGENT, "Accept": "application/json"}) as client:
+                          headers={"User-Agent": USER_AGENT, "Accept": accept}) as client:
             with client.stream("GET", url) as response:
                 if response.status_code == 404:
                     return None
@@ -51,7 +51,7 @@ def dns(domain: str) -> LookupResult:
     findings: list[Finding] = []
     for record_type in ("A", "AAAA", "MX"):
         url = f"https://cloudflare-dns.com/dns-query?name={quote(domain)}&type={record_type}"
-        data = fetch_json(url)
+        data = fetch_json(url, accept="application/dns-json")
         if not isinstance(data, dict):
             continue
         for answer in (data.get("Answer") or [])[:40]:
@@ -144,9 +144,10 @@ def github(username: str) -> LookupResult:
         raise ProviderError("Unexpected GitHub response")
     details = {key: data.get(key) for key in ("name", "bio", "company", "location", "blog",
                                             "public_repos", "followers", "created_at", "avatar_url")}
+    profile_url = f"https://github.com/{quote(str(data['login']), safe='')}"
     return LookupResult("github", "ok", "GitHub account found", (
-        _finding("username", str(data["login"]), str(data["login"]), "profile", "GitHub",
-                 data.get("html_url") or url, f"Public GitHub account for {username}", details),
+        _finding("profile", profile_url, f"GitHub: {data['login']}", "profile", "GitHub",
+                 profile_url, f"Public GitHub account for {username}", details),
     ))
 
 
@@ -161,16 +162,17 @@ def gitlab(username: str) -> LookupResult:
         return LookupResult("gitlab", "empty", "GitLab account not found")
     item = matches[0]
     details = {key: item.get(key) for key in ("name", "state", "avatar_url", "public_email", "bio")}
+    profile_url = f"https://gitlab.com/{quote(str(item['username']), safe='')}"
     return LookupResult("gitlab", "ok", "GitLab account found", (
-        _finding("username", str(item["username"]), str(item["username"]), "profile", "GitLab",
-                 item.get("web_url") or url, f"Public GitLab account for {username}", details),
+        _finding("profile", profile_url, f"GitLab: {item['username']}", "profile", "GitLab",
+                 profile_url, f"Public GitLab account for {username}", details),
     ))
 
 
 def email_domain(email: str) -> LookupResult:
     domain = email.rsplit("@", 1)[1]
     url = f"https://cloudflare-dns.com/dns-query?name={quote(domain)}&type=MX"
-    data = fetch_json(url)
+    data = fetch_json(url, accept="application/dns-json")
     if not isinstance(data, dict):
         raise ProviderError("Unexpected DNS response")
     records = [str(item.get("data", "")) for item in (data.get("Answer") or [])

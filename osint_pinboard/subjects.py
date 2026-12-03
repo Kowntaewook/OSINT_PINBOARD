@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from urllib.parse import urlsplit
 
-KINDS = {"domain", "ip", "email", "username", "photo", "text", "other"}
+KINDS = {"domain", "ip", "email", "username", "profile", "photo", "text", "other"}
 USERNAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,38}$")
 EMAIL = re.compile(r"^[^\s@]+@[^\s@]+$")
 
@@ -29,12 +30,17 @@ def normalize(kind: str, value: str) -> tuple[str, str]:
             raise ValueError("Invalid email address")
         local, domain = value.rsplit("@", 1)
         normalized_domain, _ = normalize("domain", domain)
-        canonical = f"{local.lower()}@{normalized_domain}"
+        canonical = f"{local}@{normalized_domain}"
         return canonical, canonical
     if kind == "username":
         if not USERNAME.fullmatch(value):
             raise ValueError("Username may contain letters, digits, dot, dash and underscore")
         return value, value.lower()
+    if kind == "profile":
+        parsed = urlsplit(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("Profile must be an HTTP(S) URL")
+        return value, value.rstrip("/")
     return value, value.lower() if kind == "photo" else value
 
 

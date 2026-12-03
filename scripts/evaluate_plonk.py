@@ -69,7 +69,7 @@ def load_pinned_plonk():
         raise RuntimeError("Pinned model revision is not cached")
 
     class PinnedStreetClip(plonk_pipe.StreetClipFeatureExtractor):
-        def __init__(self, device=plonk_pipe.device):
+        def __init__(self, device=torch.device("cpu")):
             self.device = device
             self.emb_model = plonk_pipe.CLIPVisionModel.from_pretrained(encoder_dir).to(device)
             self.processor = plonk_pipe.CLIPProcessor.from_pretrained(encoder_dir)
@@ -86,7 +86,7 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, default=Path("docs/street-evaluation-manifest.json"))
     parser.add_argument("--image-dir", type=Path, default=Path("/tmp/osint-street-evaluation"))
     parser.add_argument("--output", type=Path, default=Path("/tmp/osint-street-evaluation/plonk-development.json"))
-    parser.add_argument("--split", choices=("development", "final"), default="development")
+    parser.add_argument("--split", choices=("development", "final", "final_v2"), default="development")
     args = parser.parse_args()
     manifest_sha256 = hashlib.sha256(args.manifest.read_bytes()).hexdigest()
     photos = [row for row in json.loads(args.manifest.read_text(encoding="utf-8"))

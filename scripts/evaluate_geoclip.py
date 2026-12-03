@@ -97,7 +97,7 @@ def main() -> None:
     parser.add_argument("--image-dir", type=Path, default=Path("/tmp/osint-geoclip-benchmark"))
     parser.add_argument("--output", type=Path, default=Path("/tmp/osint-geoclip-benchmark/results.json"))
     parser.add_argument("--download", action="store_true", help="Download the pinned Commons thumbnails")
-    parser.add_argument("--split", choices=("development", "final"),
+    parser.add_argument("--split", choices=("development", "final", "final_v2"),
                         help="Evaluate only the preregistered split")
     parser.add_argument("--gallery", choices=("default", "europe-025"), default="default",
                         help="GeoCLIP GPS gallery; Europe grid is a human-supplied regional prior")

@@ -423,6 +423,13 @@ def test_visual_output_discards_model_artifacts():
     assert closeup[0]["kind"] == "building"
 
 
+def test_design_description_is_not_a_sign():
+    clues = build_clues({"regions": [{"label": "a design on a wall", "bbox": [0, 0, 45, 45]},
+                                      {"label": "a sign", "bbox": [50, 0, 95, 45]}],
+                         "ocr": [{"label": "ABC", "bbox": [5, 5, 30, 5, 30, 25, 5, 25]}]}, 100, 100)
+    assert [(clue["kind"], clue["label"]) for clue in clues] == [("sign", "a sign"), ("text", "ABC")]
+
+
 def test_visual_inspection_persists_clues_and_review_without_duplicates(api, monkeypatch, tmp_path, capsys):
     client, _ = api
     case_id = client.post("/api/cases", json={"title": "Visual inspection"}).json()["id"]
@@ -524,6 +531,7 @@ def test_named_building_yields_sourced_place_candidate_only_on_request(api, monk
     assert location["method"] == "visual_wikipedia"
     assert location["evidence"]["visual_clue_id"] == visual["id"]
     assert location["evidence"]["phrase_source"] == "visual_name"
+    assert location["source_visual_clue_review_status"] == "unreviewed"
     assert "ocr_phrase" not in location["evidence"]
     assert len(calls) == 1
     monkeypatch.setattr("osint_pinboard.service.predict_locations",
@@ -531,7 +539,48 @@ def test_named_building_yields_sourced_place_candidate_only_on_request(api, monk
     predicted = client.post(f"/api/photos/{photo['id']}/predict").json()["locations"][0]
     updated = app.state.board.store.get_location(location["id"])
     assert updated["evidence"]["nearest_model_candidate"]["location_id"] == predicted["id"]
+    reviewed = client.patch(f"/api/locations/{location['id']}/review",
+                            json={"status": "confirmed"}).json()
+    preserved_evidence = reviewed["evidence"]
+    client.patch(f"/api/visual-clues/{visual['id']}/review", json={"status": "rejected"})
+    current = next(place for place in client.get(f"/api/cases/{case_id}").json()["locations"]
+                   if place["id"] == location["id"])
+    assert current["review_status"] == "confirmed"
+    assert current["source_visual_clue_review_status"] == "rejected"
+    assert current["evidence"] == preserved_evidence
+    assert app.state.board.store.get_location(location["id"])["source_visual_clue_review_status"] == "rejected"
+    bundle = client.get(f"/api/cases/{case_id}/bundle")
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        exported = json.loads(archive.read("manifest.json"))
+    assert next(place for place in exported["locations"] if place["id"] == location["id"])[
+        "source_visual_clue_review_status"] == "rejected"
     assert any(run["provider"] == "wikipedia_places" for run in client.get(f"/api/cases/{case_id}").json()["runs"])
+
+
+def test_place_search_budget_does_not_hide_direct_ocr(api, monkeypatch):
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "Mixed clues"}).json()["id"]
+    monkeypatch.setattr("osint_pinboard.service.analyze_photo",
+                        lambda path: PhotoAnalysis({}, None, "Direct OCR Place", "ok: eng"))
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("street.jpg", jpeg(), "image/jpeg")}).json()
+    for label in ("Big Ben", "London Bridge", "Empire State Building",
+                  "Golden Gate Bridge", "Statue of Liberty"):
+        app.state.board.store.add_visual_clue(photo["id"], "landmark", label, [0, 0, 50, 50],
+                                              {"model": MODEL_ID, "task": "fixture"})
+    app.state.board.store.add_visual_clue(photo["id"], "sign_text", "LOCAL SHOP", [55, 0, 95, 30],
+                                          {"model": MODEL_ID, "task": "fixture"})
+    calls = []
+
+    def wiki_response(phrase):
+        calls.append(phrase)
+        return []
+
+    monkeypatch.setattr("osint_pinboard.service.search_wikipedia_places", wiki_response)
+    result = client.post(f"/api/photos/{photo['id']}/clues/search").json()
+    assert result["phrases"] == calls
+    assert len(calls) == 5
+    assert calls[:3] == ["Direct OCR Place", "Big Ben", "LOCAL SHOP"]
 
 
 def test_visual_worker_failure_is_recorded(api, monkeypatch):

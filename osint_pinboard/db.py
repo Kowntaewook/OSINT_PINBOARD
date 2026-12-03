@@ -33,6 +33,17 @@ def decode(row: sqlite3.Row | None, *json_fields: str) -> dict[str, Any] | None:
     return item
 
 
+def decode_location(db: sqlite3.Connection, row: sqlite3.Row | None) -> dict[str, Any] | None:
+    location = decode(row, "evidence")
+    if location:
+        clue_id = location["evidence"].get("visual_clue_id")
+        if isinstance(clue_id, str):
+            source = db.execute("SELECT review_status FROM visual_clues WHERE id=? AND photo_id=?",
+                                (clue_id, location["photo_id"])).fetchone()
+            location["source_visual_clue_review_status"] = source["review_status"] if source else "missing"
+    return location
+
+
 class Store:
     """SQLite persistence shared by CLI and API. All writes are serialized."""
 
@@ -325,13 +336,14 @@ class Store:
                        (location_id, photo_id, latitude, longitude, label[:240], method,
                         score, json.dumps(evidence or {}, ensure_ascii=False), "unreviewed", now()))
             row = db.execute("SELECT * FROM locations WHERE id=?", (location_id,)).fetchone()
+            location = decode_location(db, row)
         self.touch(photo["case_id"])
-        return decode(row, "evidence")  # type: ignore[return-value]
+        return location  # type: ignore[return-value]
 
     def get_location(self, location_id: str) -> dict[str, Any] | None:
         with self.lock:
             row = self.conn.execute("SELECT * FROM locations WHERE id=?", (location_id,)).fetchone()
-        return decode(row, "evidence")
+            return decode_location(self.conn, row)
 
     def update_location_evidence(self, location_id: str, evidence: dict[str, Any]) -> dict[str, Any]:
         location = self.get_location(location_id)
@@ -440,4 +452,12 @@ class Store:
             result["visual_clues"] = [decode(row, "bbox", "evidence") for row in self.conn.execute(
                 "SELECT v.* FROM visual_clues v JOIN photos p ON p.id=v.photo_id WHERE p.case_id=? "
                 "ORDER BY v.created_at, v.id", (case_id,))]
+            source_reviews = {clue["id"]: (clue["photo_id"], clue["review_status"])
+                              for clue in result["visual_clues"]}
+            for location in result["locations"]:
+                clue_id = location["evidence"].get("visual_clue_id")
+                if isinstance(clue_id, str):
+                    source = source_reviews.get(clue_id)
+                    location["source_visual_clue_review_status"] = (
+                        source[1] if source and source[0] == location["photo_id"] else "missing")
         return result

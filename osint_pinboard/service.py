@@ -255,24 +255,38 @@ class Pinboard:
         case_snapshot = self.store.snapshot(photo["case_id"])
         visual_clues = [clue for clue in case_snapshot["visual_clues"]
                         if clue["photo_id"] == photo_id and clue["review_status"] != "rejected"]
-        queries: list[tuple[str, str, str | None]] = []
+        visual_names: list[tuple[str, str, str | None]] = []
         for clue in visual_clues:
             name = named_visual_phrase(clue["kind"], clue["label"])
             if name:
-                queries.append((name, "visual_name", clue["id"]))
-        queries.extend((phrase, "photo_ocr", None) for phrase in ocr_phrases(photo["ocr_text"]))
+                visual_names.append((name, "visual_name", clue["id"]))
+        photo_ocr = [(phrase, "photo_ocr", None) for phrase in ocr_phrases(photo["ocr_text"])]
+        visual_ocr: list[tuple[str, str, str | None]] = []
         for clue in visual_clues:
             if clue["kind"] in {"sign_text", "text"}:
-                queries.extend((phrase, "visual_ocr", clue["id"])
-                               for phrase in ocr_phrases(clue["label"]))
+                visual_ocr.extend((phrase, "visual_ocr", clue["id"])
+                                  for phrase in ocr_phrases(clue["label"]))
+        groups = (photo_ocr, visual_names, visual_ocr)
         seen_phrases: set[str] = set()
         selected: list[tuple[str, str, str | None]] = []
-        for phrase, source, clue_id in queries:
-            if phrase.casefold() not in seen_phrases:
-                seen_phrases.add(phrase.casefold())
-                selected.append((phrase, source, clue_id))
-            if len(selected) == 5:
-                break
+
+        def include(item: tuple[str, str, str | None]) -> bool:
+            key = item[0].casefold()
+            if key in seen_phrases:
+                return False
+            seen_phrases.add(key)
+            selected.append(item)
+            return True
+
+        for group in groups:
+            for item in group:
+                if include(item):
+                    break
+        for group in groups:
+            for item in group:
+                if len(selected) == 5:
+                    break
+                include(item)
         phrases = [phrase for phrase, _, _ in selected]
         previous = [place for place in case_snapshot["locations"]
                     if place["photo_id"] == photo_id]

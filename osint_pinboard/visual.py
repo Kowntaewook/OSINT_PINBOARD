@@ -115,7 +115,7 @@ def _kind(label: str) -> str | None:
     if any(term in lower for term in ("building", "facade", "storefront", "skyscraper",
                                      "church", "temple", "tower", "house", "architecture")):
         return "building"
-    if "sign" in lower:
+    if re.search(r"\bsigns?\b|\bsignage\b", lower):
         return "sign"
     return None
 

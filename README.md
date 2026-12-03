@@ -43,6 +43,8 @@ pinboard export CASE_ID ./case-bundle.zip
 
 각 명령은 JSON을 출력합니다. `CASE_ID`, `PHOTO_ID`, `LOCATION_ID`, `VISUAL_CLUE_ID`는 이전 명령의 결과에서 얻습니다. `photo predict`에는 GeoCLIP, `photo inspect`에는 Florence-2 설치가 필요합니다. 사진에 GPS가 있으면 `photo add` 과정에서 `exif` 위치 후보가 자동으로 생깁니다. `photo inspect`는 로컬 모델로 장면 설명, 건물·표지 영역, 글자 영역을 추출하여 각각 미검토 단서로 저장합니다. 영역 좌표는 EXIF 회전을 적용한 이미지의 픽셀 좌표입니다. 같은 결과를 다시 분석해도 검토 상태를 유지합니다. `photo clues`는 별도 실행 시에만 기존 OCR, 시각 단서의 글자, 모델이 제안한 건물·랜드마크 이름을 Wikipedia API에 보내며, 문서 제목과 문구가 비슷하고 문서에 좌표가 있을 때 후보로 저장합니다. 시각 모델에서 온 이름은 위치 후보의 `visual_wikipedia` 방법과 `visual_clue_id` 근거로 구별됩니다. 아직 검토하지 않은 문서 위치 후보에는 GeoCLIP 후보와의 거리를 두 작업의 실행 순서와 관계없이 기록하며 재예측 시 갱신합니다. 검토 완료 후보에 대한 재예측은 기존 근거를 바꾸지 않습니다. OCR 설치나 언어 데이터 추가 후에는 `photo analyze`로 같은 사진을 다시 분석할 수 있으며 기존 위치 후보와 검토 기록은 유지됩니다. Wikipedia 문서 좌표는 랜드마크의 위치일 수 있으므로 촬영 지점과 혼동하지 마세요. 단서가 부족하면 후보가 없거나 틀릴 수 있으므로 `location review`와 `visual review`로 사람이 판단을 기록하세요.
 
+`photo clues`는 한 번에 최대 5개 문구를 조회합니다. 사진 OCR·모델의 장소명·모델 OCR이 각각 있으면 한 문구씩 먼저 선택하고, 남은 조회는 사진 OCR부터 채웁니다. 같은 문구는 한 번만 조회합니다. 시각 단서에서 파생된 위치 후보는 `source_visual_clue_review_status`에 출처 단서의 현재 검토 상태를 표시합니다. 출처 단서를 기각해도 이미 검토한 위치 후보의 판정과 저장 근거는 자동으로 바뀌지 않습니다.
+
 공개 출처 조회는 요청했을 때만 실행됩니다.
 
 ```bash
@@ -103,7 +105,7 @@ CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `m
 - macOS/Linux에서 로컬 데이터 디렉터리와 `uploads/`는 소유자만 접근하도록 설정하고, SQLite 본체와 WAL·SHM 파일은 소유자만 읽고 쓸 수 있도록 설정합니다. 기존 데이터 디렉터리를 지정해도 해당 권한을 적용합니다.
 - 위치 후보는 `exif`, `geoclip`, `ocr_wikipedia`, `visual_wikipedia`, `manual` 중 생성 방법을 표시하고, 검토 상태를 별도로 보관합니다. GeoCLIP 점수는 순위 신호이며 검증된 정확도나 확률로 해석하면 안 됩니다. 장소명 검색은 [MediaWiki 검색·좌표 API](https://www.mediawiki.org/wiki/API:Search) 결과를 근거로 씁니다.
 - 시각 단서는 `scene`, `building`, `road_sign`, `storefront_sign`, `sign`, `landmark`, `text`, `sign_text`로 저장하며 모델 이름·버전·분석 작업·분류 근거·영역 좌표와 검토 상태를 보관합니다. 건물·표지 분류와 글자 인식은 틀리거나 누락될 수 있고, 건물 외형만으로 특정 건물이나 촬영 장소를 확정하지 않습니다.
-- 업로드와 기본 분석만으로 공개 조회 서비스에 사진을 전송하지 않습니다. `lookup`은 조회 대상을 해당 서비스에, `photo clues`는 OCR 문구를 Wikipedia에 보내므로 요청 전에 확인하세요.
+- 업로드와 기본 분석만으로 공개 조회 서비스에 사진을 전송하지 않습니다. `lookup`은 조회 대상을 해당 서비스에, `photo clues`는 추출한 글자나 모델이 제안한 장소명을 Wikipedia에 보내므로 요청 전에 확인하세요.
 - 사건 내보내기에는 원본 사진과 EXIF 위치가 포함될 수 있습니다. 공유 전 내용을 확인하세요.
 
 ## 개발 확인

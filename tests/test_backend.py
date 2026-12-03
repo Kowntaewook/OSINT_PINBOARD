@@ -24,6 +24,7 @@ from osint_pinboard.photos import geoclip_available, predict_locations
 from osint_pinboard.photos import PhotoAnalysis
 from osint_pinboard.providers import PROVIDERS
 from osint_pinboard.types import Finding, LookupResult
+from osint_pinboard.visual import MODEL_ID, build_clues, inspect_visual, named_visual_phrase
 
 
 def jpeg() -> bytes:
@@ -365,6 +366,189 @@ def test_model_failure_is_recorded_in_case_history(api, monkeypatch):
     assert runs[0]["provider"] == "geoclip"
     assert runs[0]["status"] == "error"
     assert "Model unavailable" in runs[0]["message"]
+
+
+def test_visual_model_output_yields_bounded_reviewable_clues():
+    raw = {
+        "caption": "A cafe beside a road.",
+        "grounding": [
+            {"label": "a sign", "bbox": [70, 10, 95, 45]},
+            {"label": "The sign", "bbox": [70, 11, 95, 45]},
+            {"label": "a shop sign", "bbox": [10, 10, 65, 40]},
+        ],
+        "regions": [
+            {"label": "a building", "bbox": [0, 0, 100, 100]},
+            {"label": "stone building facade with arched windows", "bbox": [0, 0, 70, 90]},
+        ],
+        "ocr": [
+            {"label": "SEOUL CAFE", "bbox": [15, 15, 60, 15, 60, 30, 15, 30]},
+            {"label": "SPEED", "bbox": [74, 11, 91, 11, 91, 20, 74, 20]},
+            {"label": "30", "bbox": [75, 15, 90, 15, 90, 35, 75, 35]},
+            {"label": "unrelated text", "bbox": [0, 60, 50, 60, 50, 75, 0, 75]},
+            {"label": "invalid", "bbox": [float("nan"), 0, 10, 10]},
+        ],
+    }
+    clues = build_clues(raw, 100, 100, revision="test-revision")
+    assert {clue["kind"] for clue in clues} == {"scene", "road_sign", "storefront_sign", "building",
+                                                "sign_text", "text"}
+    cafe = next(clue for clue in clues if clue["label"] == "SEOUL CAFE")
+    assert cafe["kind"] == "sign_text"
+    assert cafe["bbox"] == [15, 15, 60, 30]
+    assert cafe["evidence"]["model"] == MODEL_ID
+    assert cafe["evidence"]["revision"] == "test-revision"
+    assert cafe["evidence"]["classification_basis"] == "text_inside_sign_region"
+    road = next(clue for clue in clues if clue["kind"] == "road_sign")
+    assert road["evidence"]["supporting_text"] == "SPEED 30"
+    assert len([clue for clue in clues if clue["kind"] == "road_sign"]) == 1
+    assert len([clue for clue in clues if clue["kind"] == "building"]) == 1
+
+
+def test_visual_worker_protocol_ignores_dependency_stdout(monkeypatch):
+    monkeypatch.setattr("osint_pinboard.visual.subprocess.run", lambda *args, **kwargs:
+                        subprocess.CompletedProcess(args, 0,
+                                                    'No supported GPU was found.\n{"model": "fixture", "clues": []}\n',
+                                                    ""))
+    assert inspect_visual(Path("sample.jpg"))["clues"] == []
+
+
+def test_visual_output_discards_model_artifacts():
+    raw = {"regions": [{"label": "Eiffel Tower", "bbox": [0, 0, 1000, 1300]},
+                       {"label": "Eiffel Tower", "bbox": [350, 400, 600, 900]}],
+           "grounding": [{"label": "The tower", "bbox": [360, 410, 590, 890]}],
+           "ocr": [{"label": "unreadable", "bbox": [958, 1206, 959, 1206, 959, 1275, 958, 1275]}]}
+    clues = build_clues(raw, 1000, 1300)
+    assert [(clue["kind"], clue["label"]) for clue in clues] == [("building", "Eiffel Tower")]
+    closeup = build_clues({"regions": [{"label": "building facade", "bbox": [0, 0, 100, 100]}]},
+                          100, 100)
+    assert closeup[0]["kind"] == "building"
+
+
+def test_visual_inspection_persists_clues_and_review_without_duplicates(api, monkeypatch, tmp_path, capsys):
+    client, _ = api
+    case_id = client.post("/api/cases", json={"title": "Visual inspection"}).json()["id"]
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("street.jpg", jpeg(), "image/jpeg")}).json()
+    clues = build_clues({"caption": "A brick building with a cafe sign.",
+                         "grounding": [{"label": "shop sign", "bbox": [10, 10, 70, 50]}]},
+                        128, 96, revision="fixture")
+    monkeypatch.setattr("osint_pinboard.service.inspect_visual",
+                        lambda path: {"model": MODEL_ID, "clues": clues})
+    result = client.post(f"/api/photos/{photo['id']}/inspect")
+    assert result.status_code == 200
+    saved = result.json()["visual_clues"]
+    assert len(saved) == 2
+    assert all(clue["review_status"] == "unreviewed" for clue in saved)
+    assert client.get(f"/api/photos/{photo['id']}/visual-clues").json() == saved
+    clue_id = saved[1]["id"]
+    assert client.patch(f"/api/visual-clues/{clue_id}/review",
+                        json={"status": "confirmed"}).json()["review_status"] == "confirmed"
+    repeated = client.post(f"/api/photos/{photo['id']}/inspect").json()["visual_clues"]
+    assert len(repeated) == 2
+    assert repeated[1]["id"] == clue_id
+    assert repeated[1]["review_status"] == "confirmed"
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    assert snapshot["schema_version"] == 2
+    assert len(snapshot["visual_clues"]) == 2
+    assert len([run for run in snapshot["runs"] if run["provider"] == "florence2"]) == 2
+    assert main(["--data-dir", str(tmp_path), "visual", "review", clue_id, "rejected"]) == 0
+    assert json.loads(capsys.readouterr().out)["review_status"] == "rejected"
+    assert client.get(f"/api/photos/{photo['id']}/visual-clues").json()[1]["review_status"] == "rejected"
+    bundle = client.get(f"/api/cases/{case_id}/bundle")
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        exported = json.loads(archive.read("manifest.json"))
+    assert exported["visual_clues"][1]["review_status"] == "rejected"
+    assert client.delete(f"/api/photos/{photo['id']}").status_code == 200
+    assert client.get(f"/api/photos/{photo['id']}/visual-clues").status_code == 404
+    assert client.get(f"/api/cases/{case_id}").json()["visual_clues"] == []
+
+
+def test_visual_text_can_feed_explicit_place_search(api, monkeypatch):
+    client, _ = api
+    case_id = client.post("/api/cases", json={"title": "Visual text"}).json()["id"]
+    monkeypatch.setattr("osint_pinboard.service.analyze_photo",
+                        lambda path: PhotoAnalysis({}, None, "", "unavailable"))
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("tower.jpg", jpeg(), "image/jpeg")}).json()
+    clues = build_clues({"ocr": [{"label": "Eiffel Tower",
+                                  "bbox": [5, 5, 100, 5, 100, 30, 5, 30]}]}, 128, 96)
+    monkeypatch.setattr("osint_pinboard.service.inspect_visual",
+                        lambda path: {"model": MODEL_ID, "clues": clues})
+    seen = []
+
+    def wiki_response(url):
+        seen.append(url)
+        return {"query": {"pages": {"9232": {"title": "Eiffel Tower", "index": 1,
+                                             "coordinates": [{"lat": 48.85822222, "lon": 2.2945}]}}}}
+
+    monkeypatch.setattr("osint_pinboard.clues.fetch_json", wiki_response)
+    inspected = client.post(f"/api/photos/{photo['id']}/inspect")
+    assert inspected.status_code == 200
+    assert seen == []
+    clue_id = inspected.json()["visual_clues"][0]["id"]
+    client.patch(f"/api/visual-clues/{clue_id}/review", json={"status": "rejected"})
+    assert client.post(f"/api/photos/{photo['id']}/clues/search").json()["phrases"] == []
+    assert seen == []
+    client.patch(f"/api/visual-clues/{clue_id}/review", json={"status": "unreviewed"})
+    found = client.post(f"/api/photos/{photo['id']}/clues/search").json()
+    assert found["phrases"] == ["Eiffel Tower"]
+    assert found["locations"][0]["method"] == "ocr_wikipedia"
+    assert len(seen) == 1
+
+
+def test_named_building_yields_sourced_place_candidate_only_on_request(api, monkeypatch):
+    assert named_visual_phrase("building", "Eiffel Tower") == "Eiffel Tower"
+    assert named_visual_phrase("building", "The tower") is None
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "Named building"}).json()["id"]
+    monkeypatch.setattr("osint_pinboard.service.analyze_photo",
+                        lambda path: PhotoAnalysis({}, None, "", "unavailable"))
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("tower.jpg", jpeg(), "image/jpeg")}).json()
+    clues = build_clues({"regions": [{"label": "Eiffel Tower", "bbox": [20, 5, 100, 90]},
+                                     {"label": "The tower", "bbox": [22, 6, 98, 88]}]}, 128, 96)
+    monkeypatch.setattr("osint_pinboard.service.inspect_visual",
+                        lambda path: {"model": MODEL_ID, "clues": clues})
+    calls = []
+
+    def wiki_response(url):
+        calls.append(url)
+        return {"query": {"pages": {"9232": {"title": "Eiffel Tower", "index": 1,
+                                             "coordinates": [{"lat": 48.85822222, "lon": 2.2945}]}}}}
+
+    monkeypatch.setattr("osint_pinboard.clues.fetch_json", wiki_response)
+    visual = client.post(f"/api/photos/{photo['id']}/inspect").json()["visual_clues"][0]
+    assert calls == []
+    found = client.post(f"/api/photos/{photo['id']}/clues/search").json()
+    assert found["phrases"] == ["Eiffel Tower"]
+    location = found["locations"][0]
+    assert location["method"] == "visual_wikipedia"
+    assert location["evidence"]["visual_clue_id"] == visual["id"]
+    assert location["evidence"]["phrase_source"] == "visual_name"
+    assert "ocr_phrase" not in location["evidence"]
+    assert len(calls) == 1
+    monkeypatch.setattr("osint_pinboard.service.predict_locations",
+                        lambda path: [{"latitude": 48.8592, "longitude": 2.2932, "score": 0.01}])
+    predicted = client.post(f"/api/photos/{photo['id']}/predict").json()["locations"][0]
+    updated = app.state.board.store.get_location(location["id"])
+    assert updated["evidence"]["nearest_model_candidate"]["location_id"] == predicted["id"]
+    assert any(run["provider"] == "wikipedia_places" for run in client.get(f"/api/cases/{case_id}").json()["runs"])
+
+
+def test_visual_worker_failure_is_recorded(api, monkeypatch):
+    client, _ = api
+    case_id = client.post("/api/cases", json={"title": "Vision unavailable"}).json()["id"]
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("street.jpg", jpeg(), "image/jpeg")}).json()
+
+    def unavailable(_):
+        raise RuntimeError("Model unavailable")
+
+    monkeypatch.setattr("osint_pinboard.service.inspect_visual", unavailable)
+    assert client.post(f"/api/photos/{photo['id']}/inspect").status_code == 503
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    assert snapshot["visual_clues"] == []
+    assert snapshot["runs"][0]["provider"] == "florence2"
+    assert snapshot["runs"][0]["status"] == "error"
 
 
 def test_reanalysis_adds_later_ocr_without_losing_review(api, monkeypatch):

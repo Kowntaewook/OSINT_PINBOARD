@@ -1,4 +1,4 @@
-"""Bounded, operator-initiated place-name lookup for photo OCR clues."""
+"""Bounded, operator-initiated place-name lookup for photo clues."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def search_wikipedia_places(phrase: str) -> list[dict[str, Any]]:
             continue
         matches.append({
             "latitude": latitude, "longitude": longitude, "title": title,
-            "ocr_phrase": phrase, "title_similarity": round(similarity, 3),
+            "query_phrase": phrase, "title_similarity": round(similarity, 3),
             "source_url": f"https://{language}.wikipedia.org/wiki/{quote(title.replace(' ', '_'))}",
             "query_url": query_url,
         })

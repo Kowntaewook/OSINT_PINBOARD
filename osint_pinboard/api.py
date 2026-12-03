@@ -198,6 +198,18 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def reanalyze(photo_id: str):
         return board.reanalyze_photo(photo_id)
 
+    @app.post("/api/photos/{photo_id}/inspect", dependencies=protected)
+    def inspect(photo_id: str):
+        return board.inspect_photo(photo_id)
+
+    @app.get("/api/photos/{photo_id}/visual-clues", dependencies=protected)
+    def visual_clues(photo_id: str):
+        return board.store.list_visual_clues(photo_id)
+
+    @app.patch("/api/visual-clues/{clue_id}/review", dependencies=protected)
+    def review_visual_clue(clue_id: str, body: ReviewIn):
+        return board.store.set_visual_clue_review(clue_id, body.status)
+
     @app.post("/api/photos/{photo_id}/clues/search", dependencies=protected)
     def search_photo_clues(photo_id: str):
         return board.search_photo_clues(photo_id)

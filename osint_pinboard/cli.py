@@ -78,7 +78,9 @@ def parser() -> argparse.ArgumentParser:
     predict.add_argument("photo_id")
     analyze = photo.add_parser("analyze", help="Rerun metadata and OCR without deleting evidence")
     analyze.add_argument("photo_id")
-    clues = photo.add_parser("clues", help="Search OCR place names in Wikipedia")
+    inspect = photo.add_parser("inspect", help="Detect text, signs and building details with Florence-2")
+    inspect.add_argument("photo_id")
+    clues = photo.add_parser("clues", help="Search extracted place names in Wikipedia")
     clues.add_argument("photo_id")
     delete = photo.add_parser("delete")
     delete.add_argument("photo_id")
@@ -93,6 +95,12 @@ def parser() -> argparse.ArgumentParser:
     add.add_argument("--evidence", default="")
     review = location.add_parser("review")
     review.add_argument("location_id")
+    review.add_argument("status", choices=["unreviewed", "confirmed", "rejected"])
+
+    visual = commands.add_parser("visual", help="Review detected visual clues")
+    visual = visual.add_subparsers(dest="action", required=True)
+    review = visual.add_parser("review")
+    review.add_argument("clue_id")
     review.add_argument("status", choices=["unreviewed", "confirmed", "rejected"])
 
     export = commands.add_parser("export", help="Export a case as JSON or ZIP with photos")
@@ -164,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
                 result = board.predict_photo(args.photo_id)
             elif args.action == "analyze":
                 result = board.reanalyze_photo(args.photo_id)
+            elif args.action == "inspect":
+                result = board.inspect_photo(args.photo_id)
             elif args.action == "clues":
                 result = board.search_photo_clues(args.photo_id)
             else:
@@ -176,6 +186,8 @@ def main(argv: list[str] | None = None) -> int:
                                                   evidence={"note": args.evidence} if args.evidence else {})
             else:
                 result = board.store.set_location_review(args.location_id, args.status)
+        elif args.command == "visual":
+            result = board.store.set_visual_clue_review(args.clue_id, args.status)
         elif args.command == "export":
             if args.destination.suffix.lower() == ".json":
                 args.destination.parent.mkdir(parents=True, exist_ok=True)

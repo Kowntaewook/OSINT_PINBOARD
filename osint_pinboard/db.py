@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -92,6 +93,14 @@ class Store:
                     review_status TEXT NOT NULL DEFAULT 'unreviewed', created_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS locations_photo ON locations(photo_id);
+                CREATE TABLE IF NOT EXISTS visual_clues (
+                    id TEXT PRIMARY KEY, photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+                    kind TEXT NOT NULL, label TEXT NOT NULL, bbox TEXT NOT NULL,
+                    evidence TEXT NOT NULL DEFAULT '{}', fingerprint TEXT NOT NULL,
+                    review_status TEXT NOT NULL DEFAULT 'unreviewed', created_at TEXT NOT NULL,
+                    UNIQUE(photo_id, fingerprint)
+                );
+                CREATE INDEX IF NOT EXISTS visual_clues_photo ON visual_clues(photo_id);
                 CREATE TABLE IF NOT EXISTS runs (
                     id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
                     subject_id TEXT REFERENCES entities(id) ON DELETE SET NULL,
@@ -308,7 +317,7 @@ class Store:
             raise ValueError("Coordinates out of range")
         if score is not None and not (math.isfinite(score) and 0 <= score <= 1):
             raise ValueError("Score must be between 0 and 1")
-        if method not in {"exif", "geoclip", "ocr_wikipedia", "manual"}:
+        if method not in {"exif", "geoclip", "ocr_wikipedia", "visual_wikipedia", "manual"}:
             raise ValueError("Invalid location method")
         location_id = new_id()
         with self.transaction() as db:
@@ -350,6 +359,58 @@ class Store:
             self.touch(photo["case_id"])
         return self.get_location(location_id)  # type: ignore[return-value]
 
+    def add_visual_clue(self, photo_id: str, kind: str, label: str,
+                        bbox: list[int] | None, evidence: dict[str, Any]) -> dict[str, Any]:
+        photo = self.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        if kind not in {"scene", "text", "sign_text", "road_sign", "storefront_sign",
+                        "building", "landmark", "sign"}:
+            raise ValueError("Invalid visual clue kind")
+        if not label.strip() or len(label) > 1000:
+            raise ValueError("Visual clue label must be 1–1000 characters")
+        if bbox is not None and (len(bbox) != 4 or any(type(value) is not int or value < 0 for value in bbox)
+                                 or bbox[2] <= bbox[0] or bbox[3] <= bbox[1]):
+            raise ValueError("Invalid visual clue box")
+        fingerprint = hashlib.sha256(json.dumps(
+            [kind, label.strip(), bbox, evidence.get("model"), evidence.get("revision"), evidence.get("task")],
+            ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+        clue_id = new_id()
+        with self.transaction() as db:
+            db.execute("INSERT OR IGNORE INTO visual_clues VALUES (?,?,?,?,?,?,?,?,?)",
+                       (clue_id, photo_id, kind, label.strip(), json.dumps(bbox),
+                        json.dumps(evidence, ensure_ascii=False), fingerprint, "unreviewed", now()))
+            row = db.execute("SELECT * FROM visual_clues WHERE photo_id=? AND fingerprint=?",
+                             (photo_id, fingerprint)).fetchone()
+        self.touch(photo["case_id"])
+        return decode(row, "bbox", "evidence")  # type: ignore[return-value]
+
+    def get_visual_clue(self, clue_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM visual_clues WHERE id=?", (clue_id,)).fetchone()
+        return decode(row, "bbox", "evidence")
+
+    def list_visual_clues(self, photo_id: str) -> list[dict[str, Any]]:
+        if not self.get_photo(photo_id):
+            raise KeyError("Photo not found")
+        with self.lock:
+            rows = self.conn.execute("SELECT * FROM visual_clues WHERE photo_id=? ORDER BY created_at, id",
+                                     (photo_id,)).fetchall()
+        return [decode(row, "bbox", "evidence") for row in rows]  # type: ignore[misc]
+
+    def set_visual_clue_review(self, clue_id: str, status: str) -> dict[str, Any]:
+        if status not in {"unreviewed", "confirmed", "rejected"}:
+            raise ValueError("Invalid review status")
+        clue = self.get_visual_clue(clue_id)
+        if not clue:
+            raise KeyError("Visual clue not found")
+        with self.transaction() as db:
+            db.execute("UPDATE visual_clues SET review_status=? WHERE id=?", (status, clue_id))
+        photo = self.get_photo(clue["photo_id"])
+        if photo:
+            self.touch(photo["case_id"])
+        return self.get_visual_clue(clue_id)  # type: ignore[return-value]
+
     def add_run(self, case_id: str, subject_id: str | None, provider: str, status: str,
                 message: str, started_at: str) -> dict[str, Any]:
         run_id = new_id()
@@ -376,4 +437,7 @@ class Store:
             result["locations"] = [decode(row, "evidence") for row in self.conn.execute(
                 "SELECT l.* FROM locations l JOIN photos p ON p.id=l.photo_id WHERE p.case_id=? "
                 "ORDER BY l.created_at, l.id", (case_id,))]
+            result["visual_clues"] = [decode(row, "bbox", "evidence") for row in self.conn.execute(
+                "SELECT v.* FROM visual_clues v JOIN photos p ON p.id=v.photo_id WHERE p.case_id=? "
+                "ORDER BY v.created_at, v.id", (case_id,))]
         return result

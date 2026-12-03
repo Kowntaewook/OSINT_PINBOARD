@@ -18,6 +18,7 @@ from .photos import MAX_PHOTO_BYTES, analyze_photo, geoclip_available, image_typ
 from .providers import PROVIDERS
 from .subjects import detect, normalize
 from .types import LookupResult
+from .visual import inspect_visual, named_visual_phrase, vision_available
 
 
 def default_data_dir() -> Path:
@@ -57,7 +58,8 @@ class Pinboard:
         return {"version": __version__, "data_dir": str(self.store.root),
                 "exiftool": bool(shutil.which("exiftool")),
                 "tesseract": bool(shutil.which("tesseract")),
-                "geoclip": geoclip_available()}
+                "geoclip": geoclip_available(),
+                "vision": vision_available()}
 
     def add_entity(self, case_id: str, kind: str, value: str, label: str | None = None,
                    source_url: str | None = None) -> dict[str, Any]:
@@ -179,7 +181,7 @@ class Pinboard:
             model_places = [place for place in case_locations
                             if place["photo_id"] == photo_id and place["method"] == "geoclip"]
             for clue in case_locations:
-                if (clue["photo_id"] == photo_id and clue["method"] == "ocr_wikipedia"
+                if (clue["photo_id"] == photo_id and clue["method"] in {"ocr_wikipedia", "visual_wikipedia"}
                         and clue["review_status"] == "unreviewed"):
                     evidence = {**clue["evidence"],
                                 "nearest_model_candidate": _nearest_model_candidate(clue, model_places)}
@@ -217,20 +219,69 @@ class Pinboard:
                            f"previous OCR retained: {bool(photo['ocr_text'] and not analysis.ocr_text)}", started)
         return updated
 
+    def inspect_photo(self, photo_id: str) -> dict[str, Any]:
+        photo = self.store.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        started = now()
+        try:
+            result = inspect_visual(self.photo_path(photo_id))
+            clues = []
+            for item in result["clues"][:100]:
+                if (not isinstance(item, dict) or not isinstance(item.get("kind"), str)
+                        or not isinstance(item.get("label"), str)
+                        or not isinstance(item.get("evidence"), dict)):
+                    raise RuntimeError("Florence-2 returned invalid clue")
+                try:
+                    clues.append(self.store.add_visual_clue(
+                        photo_id, item["kind"], item["label"], item.get("bbox"), item["evidence"]))
+                except (ValueError, TypeError) as exc:
+                    raise RuntimeError("Florence-2 returned invalid clue") from exc
+        except Exception as exc:
+            self.store.add_run(photo["case_id"], photo["entity_id"], "florence2", "error",
+                               f"{type(exc).__name__}: {exc}", started)
+            raise
+        status = "ok" if clues else "empty"
+        self.store.add_run(photo["case_id"], photo["entity_id"], "florence2", status,
+                           f"{len(clues)} visual clues", started)
+        return {"photo_id": photo_id, "status": status, "model": result.get("model"),
+                "visual_clues": clues}
+
     def search_photo_clues(self, photo_id: str) -> dict[str, Any]:
         photo = self.store.get_photo(photo_id)
         if not photo:
             raise KeyError("Photo not found")
         started = now()
-        phrases = ocr_phrases(photo["ocr_text"])
-        previous = [place for place in self.store.snapshot(photo["case_id"])["locations"]
+        case_snapshot = self.store.snapshot(photo["case_id"])
+        visual_clues = [clue for clue in case_snapshot["visual_clues"]
+                        if clue["photo_id"] == photo_id and clue["review_status"] != "rejected"]
+        queries: list[tuple[str, str, str | None]] = []
+        for clue in visual_clues:
+            name = named_visual_phrase(clue["kind"], clue["label"])
+            if name:
+                queries.append((name, "visual_name", clue["id"]))
+        queries.extend((phrase, "photo_ocr", None) for phrase in ocr_phrases(photo["ocr_text"]))
+        for clue in visual_clues:
+            if clue["kind"] in {"sign_text", "text"}:
+                queries.extend((phrase, "visual_ocr", clue["id"])
+                               for phrase in ocr_phrases(clue["label"]))
+        seen_phrases: set[str] = set()
+        selected: list[tuple[str, str, str | None]] = []
+        for phrase, source, clue_id in queries:
+            if phrase.casefold() not in seen_phrases:
+                seen_phrases.add(phrase.casefold())
+                selected.append((phrase, source, clue_id))
+            if len(selected) == 5:
+                break
+        phrases = [phrase for phrase, _, _ in selected]
+        previous = [place for place in case_snapshot["locations"]
                     if place["photo_id"] == photo_id]
         model_places = [place for place in previous if place["method"] == "geoclip"]
         seen = {place["evidence"].get("source_url") for place in previous
-                if place["method"] == "ocr_wikipedia"}
+                if place["method"] in {"ocr_wikipedia", "visual_wikipedia"}}
         locations: list[dict[str, Any]] = []
         errors: list[str] = []
-        for phrase in phrases:
+        for phrase, source, clue_id in selected:
             try:
                 places = search_wikipedia_places(phrase)
             except Exception as exc:
@@ -241,19 +292,27 @@ class Pinboard:
                     continue
                 seen.add(place["source_url"])
                 evidence: dict[str, Any] = {
-                    "ocr_phrase": place["ocr_phrase"], "title_similarity": place["title_similarity"],
+                    "query_phrase": place["query_phrase"], "phrase_source": source,
+                    "title_similarity": place["title_similarity"],
                     "source_url": place["source_url"], "query_url": place["query_url"],
                     "note": "Article coordinate is a named-place clue, not proof of camera position",
                 }
+                if source == "visual_name":
+                    evidence["visual_clue_id"] = clue_id
+                else:
+                    evidence["ocr_phrase"] = place["query_phrase"]
+                    if clue_id:
+                        evidence["visual_clue_id"] = clue_id
                 if model_places:
                     evidence["nearest_model_candidate"] = _nearest_model_candidate(place, model_places)
                 locations.append(self.store.add_location(
-                    photo_id, place["latitude"], place["longitude"], "ocr_wikipedia",
+                    photo_id, place["latitude"], place["longitude"],
+                    "visual_wikipedia" if source == "visual_name" else "ocr_wikipedia",
                     label=place["title"], evidence=evidence,
                 ))
         status = "ok" if locations else "error" if errors and len(errors) == len(phrases) else "empty"
-        self.store.add_run(photo["case_id"], photo["entity_id"], "ocr_wikipedia", status,
-                           f"{len(phrases)} OCR phrases; {len(locations)} places; {len(errors)} errors", started)
+        self.store.add_run(photo["case_id"], photo["entity_id"], "wikipedia_places", status,
+                           f"{len(phrases)} clue phrases; {len(locations)} places; {len(errors)} errors", started)
         return {"photo_id": photo_id, "status": status, "phrases": phrases,
                 "locations": locations, "errors": errors}
 
@@ -279,7 +338,7 @@ class Pinboard:
             (self.store.uploads / name).unlink(missing_ok=True)
 
     def snapshot(self, case_id: str) -> dict[str, Any]:
-        return {"schema_version": 1, "exported_at": now(), **self.store.snapshot(case_id)}
+        return {"schema_version": 2, "exported_at": now(), **self.store.snapshot(case_id)}
 
     def export_bundle(self, case_id: str, destination: Path) -> Path:
         snapshot = self.snapshot(case_id)

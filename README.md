@@ -1,0 +1,104 @@
+# OSINT Pinboard
+
+사진과 공개 출처의 단서를 한 사건에 모으는 로컬 OSINT 백엔드입니다. 현재는 **CLI와 REST API**를 제공합니다. GUI는 추후 작업 범위입니다.
+
+사진을 넣으면 EXIF GPS와 촬영 정보를 읽고, Tesseract가 설치되어 있으면 간판·표지 등의 글자를 OCR로 추출합니다. 선택적으로 [GeoCLIP](https://github.com/VicenteVivan/geo-clip)을 설치하면 사진만으로 위치 후보를 생성할 수 있습니다. 결과는 출처와 근거, 검토 상태와 함께 저장됩니다. GPS나 모델 예측이 실제 촬영지를 보장하지는 않습니다.
+
+## 설치
+
+Python 3.11 이상이 필요합니다.
+
+```bash
+git clone https://github.com/Kowntaewook/OSINT_PINBOARD.git
+cd OSINT_PINBOARD
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+pinboard capabilities
+```
+
+Windows에서는 가상 환경 활성화에 `.venv\Scripts\activate`를 사용하세요.
+
+- **ExifTool**: GPS 등 메타데이터 추출을 보강합니다. 설치되지 않아도 Pillow가 지원하는 EXIF를 읽습니다.
+- **Tesseract OCR**: 사진 속 텍스트를 추출합니다. 한국어 인식에는 `kor` 언어 데이터를 별도 설치하세요. 기본 설정은 설치된 `kor`, `eng` 중 사용 가능한 언어를 선택합니다. `OSINT_PINBOARD_OCR_LANG=eng`로 변경할 수 있습니다.
+- **GeoCLIP**: `python -m pip install -e '.[geo]'`로 설치합니다. 모델 실행에는 메모리와 시간이 필요하고 최초 사용 시 모델 파일을 받을 수 있습니다. 설치 여부는 `pinboard capabilities`에 표시됩니다. 별도 Python 환경에서 실행하려면 `OSINT_PINBOARD_GEOCLIP_PYTHON`에 그 Python 실행 파일 경로를 지정하세요.
+
+## CLI 빠른 시작
+
+```bash
+pinboard case create "거리 사진 조사"
+pinboard case list
+pinboard photo add CASE_ID ./street.jpg
+pinboard case show CASE_ID
+pinboard photo predict PHOTO_ID
+pinboard location add PHOTO_ID 37.5665 126.9780 --label "지도 대조 후보" --evidence "간판과 건물 외형을 수동 비교"
+pinboard location review LOCATION_ID confirmed
+pinboard export CASE_ID ./case-bundle.zip
+```
+
+각 명령은 JSON을 출력합니다. `CASE_ID`, `PHOTO_ID`, `LOCATION_ID`는 이전 명령의 결과에서 얻습니다. `photo predict`에는 GeoCLIP 설치가 필요합니다. 사진에 GPS가 있으면 `photo add` 과정에서 `exif` 위치 후보가 자동으로 생깁니다. 단서가 부족하면 후보가 없거나 틀릴 수 있으므로 `location review`로 사람이 판단을 기록하세요.
+
+공개 출처 조회는 요청했을 때만 실행됩니다.
+
+```bash
+pinboard sources
+pinboard lookup CASE_ID example.org --source dns --source rdap
+pinboard lookup CASE_ID example.org --source certificates
+pinboard lookup CASE_ID 1.1.1.1 --type ip --source internetdb
+pinboard lookup CASE_ID some-user --type username --source github --source gitlab
+pinboard lookup CASE_ID user@example.org --type email --source email_domain
+```
+
+지원 출처는 Cloudflare DNS, RDAP, crt.sh 인증서 로그, Shodan InternetDB, GitHub 공개 프로필, GitLab 공개 프로필입니다. 조회 결과가 비거나 호출 제한에 걸려도 실행 기록에 상태를 남깁니다. 동일한 사용자 이름이 여러 서비스에 있다는 사실만으로 동일 인물임을 확정하지 마세요.
+
+수동 근거도 남길 수 있습니다.
+
+```bash
+pinboard entity add CASE_ID text "사진에 보이는 상호명" --source-url https://example.org/page
+pinboard observe CASE_ID ENTITY_ID "공개 페이지에서 같은 상호를 확인" --source-url https://example.org/page
+pinboard entity review ENTITY_ID confirmed
+pinboard link CASE_ID SOURCE_ENTITY_ID TARGET_ENTITY_ID related_to
+pinboard unlink LINK_ID
+```
+
+`pinboard --help` 또는 `pinboard <명령> --help`에서 전체 인자를 확인할 수 있습니다. `--data-dir` 또는 `OSINT_PINBOARD_DATA`로 데이터 위치를 바꿀 수 있습니다. 기본 위치는 `~/.local/share/osint-pinboard`입니다.
+
+## 로컬 REST API
+
+```bash
+pinboard serve --port 8787
+pinboard token
+```
+
+서버는 `127.0.0.1`에만 바인딩됩니다. `/api/health`를 제외한 요청에는 `Authorization: Bearer <pinboard token으로 출력한 token 값>` 헤더가 필요합니다. 로컬 API 문서는 서버 실행 후 `http://127.0.0.1:8787/docs`에서 볼 수 있습니다.
+
+| 기능 | 엔드포인트 |
+| --- | --- |
+| 사건 목록·생성 | `GET/POST /api/cases` |
+| 사건 상세·수정·삭제 | `GET/PATCH/DELETE /api/cases/{case_id}` |
+| 엔터티·관찰·연결 | `/api/cases/{case_id}/entities`, `/api/cases/{case_id}/entities/{entity_id}/observations`, `/api/cases/{case_id}/links` |
+| 공개 출처 조회 | `POST /api/cases/{case_id}/lookup` |
+| 사진 업로드 | `POST /api/cases/{case_id}/photos` (`multipart/form-data`, `file`) |
+| 사진 파일·모델 후보 | `GET /api/photos/{photo_id}/file`, `POST /api/photos/{photo_id}/predict` |
+| 위치 후보·검토 | `POST /api/photos/{photo_id}/locations`, `PATCH /api/locations/{location_id}/review` |
+| 출처 및 설치 상태 | `GET /api/sources`, `GET /api/capabilities` |
+| ZIP 내보내기 | `GET /api/cases/{case_id}/bundle` |
+
+CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `manifest.json`과 원본 사진이 들어 있습니다. JSON만 필요하면 `pinboard export CASE_ID ./case.json`을 사용하세요.
+
+## 저장과 해석
+
+- 사건, 엔터티, 관찰, 관계, 사진, 위치 후보, 조회 실행 기록을 SQLite에 저장합니다. 관찰마다 출처 URL과 수집 시간을 남깁니다.
+- 사진은 로컬 `uploads/`에 보관합니다. JPEG, PNG, WebP, TIFF, HEIC을 허용하며 업로드 크기 제한은 20 MB입니다. HEIC 판독에는 해당 형식을 지원하는 Pillow 또는 ExifTool이 필요합니다.
+- 위치 후보는 `exif`, `geoclip`, `manual` 중 생성 방법을 표시하고, 검토 상태를 별도로 보관합니다. GeoCLIP 점수는 순위 신호이며 검증된 정확도나 확률로 해석하면 안 됩니다.
+- 업로드와 분석만으로 공개 조회 서비스에 사진을 전송하지 않습니다. 공개 출처 조회는 `lookup` 명령이나 API 호출 시에만 외부 요청을 보냅니다.
+- 사건 내보내기에는 원본 사진과 EXIF 위치가 포함될 수 있습니다. 공유 전 내용을 확인하세요.
+
+## 개발 확인
+
+```bash
+python -m pip install -e '.[test]'
+python -m pytest -q
+```
+
+테스트는 외부 조회를 모의 처리하며 사건 관리, 근거 저장, 사진 업로드, 위치 후보, ZIP 내보내기, CLI를 확인합니다. ExifTool이 있을 때는 실제 GPS EXIF 추출도 검사합니다.

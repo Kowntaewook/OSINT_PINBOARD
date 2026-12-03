@@ -135,6 +135,14 @@ class Store:
                     started_at TEXT NOT NULL, finished_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS runs_case ON runs(case_id);
+                CREATE TABLE IF NOT EXISTS account_checks (
+                    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+                    subject_id TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+                    batch_id TEXT NOT NULL, handle TEXT NOT NULL, site TEXT NOT NULL,
+                    status TEXT NOT NULL, profile_url TEXT, http_status INTEGER,
+                    reason TEXT NOT NULL, checked_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS account_checks_case ON account_checks(case_id, checked_at);
                 CREATE TABLE IF NOT EXISTS person_records (
                     id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
                     display_name TEXT NOT NULL, normalized_name TEXT NOT NULL,
@@ -332,6 +340,23 @@ class Store:
         self.touch(case_id)
         return decode(row, "data")  # type: ignore[return-value]
 
+    def add_account_check(self, case_id: str, subject_id: str, batch_id: str,
+                          check: dict[str, Any]) -> dict[str, Any]:
+        subject = self.get_entity(subject_id)
+        if not subject or subject["case_id"] != case_id or subject["type"] != "person":
+            raise KeyError("Name-search subject not found in case")
+        if check["status"] not in {"found", "not_found", "blocked", "unknown"}:
+            raise ValueError("Invalid account check status")
+        check_id, timestamp = new_id(), now()
+        with self.transaction() as db:
+            db.execute("INSERT INTO account_checks VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                       (check_id, case_id, subject_id, batch_id, check["handle"], check["site"],
+                        check["status"], check.get("profile_url"), check.get("http_status"),
+                        check["reason"], timestamp))
+            row = db.execute("SELECT * FROM account_checks WHERE id=?", (check_id,)).fetchone()
+        self.touch(case_id)
+        return dict(row)
+
     def add_link(self, case_id: str, source_id: str, target_id: str, relation: str) -> dict[str, Any]:
         if source_id == target_id:
             raise ValueError("An entity cannot link to itself")
@@ -466,9 +491,14 @@ class Store:
         if not updated_evidence or len(updated_evidence) > 2000:
             raise ValueError("Match evidence must be 1–2000 characters")
         updated_source = self._match_source_url(source_url) if source_url is not None else match["source_url"]
+        changed_evidence = updated_evidence != match["evidence"] or updated_source != match["source_url"]
+        if changed_evidence and review_status in {"confirmed", "rejected"}:
+            raise ValueError("Review the updated profile evidence in a separate action")
+        next_review = review_status if review_status is not None else (
+            "unreviewed" if changed_evidence else match["review_status"])
         with self.transaction() as db:
             db.execute("UPDATE profile_matches SET review_status=?,evidence=?,source_url=?,updated_at=? WHERE id=?",
-                       (review_status or match["review_status"], updated_evidence,
+                       (next_review, updated_evidence,
                         updated_source, now(), match_id))
         person = self.get_person_record(match["person_id"])
         if person:
@@ -921,6 +951,7 @@ class Store:
             "links": ("SELECT * FROM links WHERE case_id=? ORDER BY created_at, id", (case_id,), ()),
             "photos": ("SELECT * FROM photos WHERE case_id=? ORDER BY created_at, id", (case_id,), ("metadata",)),
             "runs": ("SELECT * FROM runs WHERE case_id=? ORDER BY started_at, id", (case_id,), ()),
+            "account_checks": ("SELECT * FROM account_checks WHERE case_id=? ORDER BY checked_at, id", (case_id,), ()),
             "person_records": ("SELECT * FROM person_records WHERE case_id=? ORDER BY created_at, id", (case_id,), ()),
             "profile_matches": ("SELECT m.* FROM profile_matches m JOIN person_records p ON p.id=m.person_id "
                                 "WHERE p.case_id=? ORDER BY m.created_at, m.id", (case_id,), ()),

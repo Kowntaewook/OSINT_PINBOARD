@@ -42,6 +42,23 @@ def parser() -> argparse.ArgumentParser:
     lookup.add_argument("--type", choices=["domain", "ip", "email", "username", "person"])
     lookup.add_argument("--source", action="append", dest="sources")
 
+    accounts = commands.add_parser("accounts", help="Preview and check public usernames or import a profile")
+    account_actions = accounts.add_subparsers(dest="action", required=True)
+    preview = account_actions.add_parser("preview")
+    preview.add_argument("name")
+    check = account_actions.add_parser("check")
+    check.add_argument("case_id")
+    check.add_argument("name")
+    check.add_argument("--handle", action="append", dest="handles", required=True)
+    check.add_argument("--site", action="append", dest="sites", required=True,
+                       choices=["GitHub", "GitLab", "Reddit", "Instagram", "Facebook"])
+    import_profile = account_actions.add_parser("import")
+    import_profile.add_argument("case_id")
+    import_profile.add_argument("name")
+    import_profile.add_argument("profile_url")
+    import_profile.add_argument("--source-url", required=True)
+    import_profile.add_argument("--note", required=True)
+
     entity = commands.add_parser("entity", help="Record or review evidence entities").add_subparsers(dest="action", required=True)
     add = entity.add_parser("add")
     add.add_argument("case_id")
@@ -241,6 +258,14 @@ def main(argv: list[str] | None = None) -> int:
                 result = {"ok": True}
         elif args.command == "lookup":
             result = board.lookup(args.case_id, args.value, args.type, args.sources)
+        elif args.command == "accounts":
+            if args.action == "preview":
+                result = {"handles": board.account_handle_variants(args.name)}
+            elif args.action == "check":
+                result = board.discover_accounts(args.case_id, args.name, args.handles, args.sites)
+            else:
+                result = board.import_public_profile(args.case_id, args.name, args.profile_url,
+                                                     args.source_url, args.note)
         elif args.command == "entity":
             if args.action == "add":
                 result = board.add_entity(args.case_id, args.type, args.value, args.label, args.source_url)

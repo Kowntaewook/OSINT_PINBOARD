@@ -112,6 +112,23 @@ class LookupIn(BaseModel):
     sources: list[str] | None = Field(default=None, min_length=1)
 
 
+class HandlePreviewIn(BaseModel):
+    name: str
+
+
+class AccountDiscoveryIn(BaseModel):
+    name: str
+    handles: list[str] = Field(min_length=1, max_length=6)
+    sites: list[str] = Field(min_length=1, max_length=5)
+
+
+class ProfileImportIn(BaseModel):
+    name: str
+    profile_url: str
+    source_url: str
+    note: str
+
+
 class ReviewIn(BaseModel):
     status: str
 
@@ -300,6 +317,19 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @app.post("/api/cases/{case_id}/lookup", dependencies=protected)
     def lookup(case_id: str, body: LookupIn):
         return board.lookup(case_id, body.value, body.type, body.sources)
+
+    @app.post("/api/account/handle-variants", dependencies=protected)
+    def account_handle_variants(body: HandlePreviewIn):
+        return {"handles": board.account_handle_variants(body.name)}
+
+    @app.post("/api/cases/{case_id}/account-checks", dependencies=protected)
+    def account_checks(case_id: str, body: AccountDiscoveryIn):
+        return board.discover_accounts(case_id, body.name, body.handles, body.sites)
+
+    @app.post("/api/cases/{case_id}/public-profiles/import", dependencies=protected, status_code=201)
+    def import_public_profile(case_id: str, body: ProfileImportIn):
+        return board.import_public_profile(case_id, body.name, body.profile_url,
+                                           body.source_url, body.note)
 
     @app.post("/api/cases/{case_id}/photos", dependencies=protected, status_code=201)
     async def add_photo(case_id: str, file: UploadFile = File(...)):

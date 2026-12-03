@@ -92,6 +92,16 @@ pinboard lookup CASE_ID "Ada Lovelace" --type person
 
 동명이인은 사건 안에 **별도의 person record**를 만들고 구분 정보를 적어 관리합니다. 이름 검색 결과는 공통 후보로 남고, 조사자가 공개 프로필을 각 사람 기록에 연결합니다. 확인·기각은 **사람–프로필 연결별**로 저장되며 프로필 엔터티 자체의 검토 상태나 다른 동명이인의 판정을 바꾸지 않습니다. 연결에는 근거 메모가 필요하고, 출처 URL을 함께 저장할 수 있습니다. 같은 이름 검색을 다시 실행해도 기존 연결과 판정은 유지됩니다. PEOPLE 화면에서 사람 기록을 만들고 프로필을 연결·검토할 수 있으며 CLI에서도 가능합니다.
 
+공개 웹 검색에 색인되지 않은 계정은 별도의 **선택형 사용자명 확인**으로 조사할 수 있습니다. `python -m pip install '.[accounts]'`로 고정 버전 Maigret을 설치한 후 PEOPLE 화면에서 `Check handles`를 선택하거나 아래 CLI를 사용합니다. 이름에서 최대 6개 후보 사용자명을 로컬로 제안하지만 직접 선택한 사용자명만 지정 사이트에 전송합니다. GitHub·GitLab·Reddit을 기본 선택하며 Instagram·Facebook은 선택할 수 있으나 로그인 요구·호출 제한으로 `blocked` 또는 `unknown`이 나올 수 있습니다. X API는 사용하지 않습니다. 결과는 사이트별 `found`, `not_found`, `blocked`, `unknown`으로 보존됩니다. `found`는 공개 페이지 존재만 뜻하며 실제 인물의 계정이라는 뜻이 아닙니다. 비공개 콘텐츠나 플랫폼에서 접근을 막은 계정은 확인할 수 없습니다.
+
+```bash
+pinboard accounts preview "Jane Doe"
+pinboard accounts check CASE_ID "Jane Doe" --handle janedoe --site GitHub --site Instagram
+pinboard accounts import CASE_ID "Jane Doe" https://x.com/jane_doe --source-url 'https://x.com/search?q=Jane%20Doe&f=user' --note 'Visible account card in platform search'
+```
+
+X·Instagram·Facebook의 플랫폼 내 공개 검색 링크는 PEOPLE 화면에서 직접 열 수 있습니다. 발견한 공개 프로필은 `Import profile`로 URL, 발견한 페이지 URL, 관찰 메모를 남겨 미검토 후보로 저장합니다. 플랫폼 검색 결과도 계정 소유자를 입증하지 않습니다. 실제 사람 기록과 연결할 때는 별도의 출처 근거와 검토가 필요합니다.
+
 ```bash
 pinboard person create CASE_ID "Alex Morgan" "University researcher"
 pinboard person create CASE_ID "Alex Morgan" "Local athlete"
@@ -173,6 +183,7 @@ pinboard token
 | 사건 상세·수정·삭제 | `GET/PATCH/DELETE /api/cases/{case_id}` |
 | 엔터티·관찰·연결 | `/api/cases/{case_id}/entities`, `/api/cases/{case_id}/entities/{entity_id}/observations`, `/api/cases/{case_id}/links` |
 | 공개 출처 조회 | `POST /api/cases/{case_id}/lookup` (`type: "person"`으로 이름 조회) |
+| 공개 계정 후보 확인·가져오기 | `POST /api/account/handle-variants`, `POST /api/cases/{case_id}/account-checks`, `POST /api/cases/{case_id}/public-profiles/import` |
 | 별도 인물 기록 | `POST /api/cases/{case_id}/people`, `PATCH/DELETE /api/people/{person_id}` |
 | 사람별 프로필 연결·검토 | `POST /api/people/{person_id}/profile-matches`, `PATCH/DELETE /api/profile-matches/{match_id}` |
 | 출처 기반 관계 주장 | `POST /api/people/{person_id}/relationship-claims`, `PATCH/DELETE /api/relationship-claims/{claim_id}` |
@@ -188,7 +199,7 @@ pinboard token
 | 출처 및 설치 상태 | `GET /api/sources`, `GET /api/capabilities` |
 | ZIP 내보내기 | `GET /api/cases/{case_id}/bundle` |
 
-CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `manifest.json`과 원본 사진이 들어 있습니다. JSON만 필요하면 `pinboard export CASE_ID ./case.json`을 사용하세요. 현재 내보내기 형식은 `schema_version: 5`이며 `visual_clues`, `person_records`, `profile_matches`, `relationship_claims`, `social_suggestions`, `solar_checks`, 파생된 `location_comparisons`를 포함합니다. `solar_checks.annotation`에는 사용자가 표시한 사진 점이 들어갈 수 있습니다. 새 검증 기록은 생성 시점의 후보별 계산 결과를 보존하므로 이후 후보를 추가했다면 검증을 다시 실행하세요.
+CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `manifest.json`과 원본 사진이 들어 있습니다. JSON만 필요하면 `pinboard export CASE_ID ./case.json`을 사용하세요. 현재 내보내기 형식은 `schema_version: 6`이며 `visual_clues`, `person_records`, `profile_matches`, `relationship_claims`, `social_suggestions`, `account_checks`, `solar_checks`, 파생된 `location_comparisons`를 포함합니다. `solar_checks.annotation`에는 사용자가 표시한 사진 점이 들어갈 수 있습니다. 새 검증 기록은 생성 시점의 후보별 계산 결과를 보존하므로 이후 후보를 추가했다면 검증을 다시 실행하세요.
 
 사건 ZIP/JSON은 공유·검토용 증거 내보내기입니다. 전체 작업 공간을 복구하려면 `pinboard --data-dir ./data backup ./workspace-backup.zip`을 사용하세요. SQLite의 일관된 스냅샷과 참조 중인 원본 사진을 해시와 함께 묶고 완성 파일만 목적지에 교체합니다. `pinboard restore ./workspace-backup.zip ./restored-data`는 ZIP·해시·DB를 확인한 다음 **존재하지 않는 새 디렉터리**에만 복원하며 새 API 토큰을 생성합니다. 복원된 폴더로 서버를 실행하려면 `pinboard --data-dir ./restored-data serve`를 사용하세요. 10 GB를 넘는 백업은 생성하지 않으며, 실행 중 파일 삭제가 백업과 충돌하면 백업이 실패할 수 있으므로 그 경우 다시 시도하세요. 기존 작업 공간을 덮어쓰지 않습니다.
 

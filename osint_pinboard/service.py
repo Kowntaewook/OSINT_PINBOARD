@@ -11,6 +11,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from . import __version__
@@ -18,7 +19,9 @@ from .atomic import atomic_file
 from .clues import distance_km, ocr_phrases, search_wikipedia_places
 from .place_sources import (map_search_links, search_bluesky_place_mentions,
                             search_osm_places, social_search_links)
-from .db import Store, now
+from .db import Store, new_id, now
+from .account_discovery import (check_public_accounts, handle_variants, maigret_available,
+                                selected_handles, selected_sites)
 from .photos import (MAX_PHOTO_BYTES, analyze_photo, geoclip_available, image_type,
                      plonk_available, predict_locations, predict_plonk_locations, validate_photo)
 from .location_evidence import compare_photo_locations
@@ -76,6 +79,7 @@ class Pinboard:
                 "geoclip": geoclip_available(),
                 "plonk": plonk_available(),
                 "indexed_social_search": indexed_social_available(),
+                "account_checks": maigret_available(),
                 "street_reference": megaloc_available(),
                 "vision": vision_available()}
 
@@ -85,6 +89,71 @@ class Pinboard:
         entity = self.store.upsert_entity(case_id, kind, canonical, normalized, label)
         self.store.add_observation(case_id, entity["id"], "manual", "Added by investigator", source_url)
         return entity
+
+    def account_handle_variants(self, name: str) -> list[str]:
+        return handle_variants(name)
+
+    def discover_accounts(self, case_id: str, name: str, handles: list[str],
+                          sites: list[str]) -> dict[str, Any]:
+        canonical, normalized = normalize("person", name)
+        handles, sites = selected_handles(handles), selected_sites(sites)
+        if not maigret_available():
+            raise RuntimeError("Install the accounts extra (maigret==0.6.7) to check public usernames")
+        self.store.require_case(case_id)
+        started, batch_id = now(), new_id()
+        subject = self.store.upsert_entity(case_id, "person", canonical, normalized)
+        checks = check_public_accounts(handles, sites)
+        saved = 0
+        records = []
+        for check in checks:
+            records.append(self.store.add_account_check(case_id, subject["id"], batch_id, check))
+            if check["status"] != "found":
+                continue
+            profile_url = check["profile_url"]
+            profile, profile_key = normalize("profile", profile_url)
+            entity = self.store.upsert_entity(case_id, "profile", profile, profile_key,
+                                              f"{check['site']}: @{check['handle']}")
+            self.store.add_observation(case_id, entity["id"], "Maigret public check",
+                                       f"Public {check['site']} profile found for username {check['handle']}; owner unverified",
+                                       profile_url, {"platform": check["site"], "handle": check["handle"],
+                                                     "match_basis": "username_candidate_presence",
+                                                     "identity_verified": False, "account_check_id": records[-1]["id"]})
+            self.store.add_link(case_id, subject["id"], entity["id"], "possible_profile_name_match")
+            saved += 1
+        counts = {status: sum(check["status"] == status for check in records)
+                  for status in ("found", "not_found", "blocked", "unknown")}
+        run_status = ("partial" if counts["blocked"] or counts["unknown"] else
+                      "ok" if counts["found"] else "empty")
+        self.store.add_run(case_id, subject["id"], "maigret_accounts", run_status,
+                           f"{len(handles)} handles; {len(sites)} sites; {counts}", started)
+        return {"subject": subject, "batch_id": batch_id, "checks": records,
+                "counts": counts, "saved": saved}
+
+    def import_public_profile(self, case_id: str, name: str, profile_url: str,
+                              source_url: str, note: str) -> dict[str, Any]:
+        from .providers import _indexed_profile_url
+        canonical, normalized = normalize("person", name)
+        note = note.strip()
+        if not 10 <= len(note) <= 1000:
+            raise ValueError("Describe the visible source in 10–1000 characters")
+        if not source_url or urlsplit(source_url).scheme != "https" or not urlsplit(source_url).hostname:
+            raise ValueError("Provide an HTTPS source URL for the manual observation")
+        platform = next((label for label in ("X", "Instagram", "Facebook")
+                         if _indexed_profile_url(profile_url, label)), None)
+        if platform is None:
+            raise ValueError("Provide a public X, Instagram, or Facebook account URL")
+        normalized_url, handle = _indexed_profile_url(profile_url, platform)
+        self.store.require_case(case_id)
+        subject = self.store.upsert_entity(case_id, "person", canonical, normalized)
+        profile, profile_key = normalize("profile", normalized_url)
+        entity = self.store.upsert_entity(case_id, "profile", profile, profile_key,
+                                          f"{platform}: @{handle}")
+        observation = self.store.add_observation(
+            case_id, entity["id"], "Manual platform search", note, source_url,
+            {"platform": platform, "handle": handle, "match_basis": "manual_profile_import",
+             "identity_verified": False, "query_name": canonical})
+        link = self.store.add_link(case_id, subject["id"], entity["id"], "possible_profile_name_match")
+        return {"subject": subject, "profile": entity, "observation": observation, "link": link}
 
     def lookup(self, case_id: str, value: str, kind: str | None = None,
                sources: list[str] | None = None) -> dict[str, Any]:
@@ -619,7 +688,7 @@ class Pinboard:
 
     def snapshot(self, case_id: str) -> dict[str, Any]:
         snapshot = self.store.snapshot(case_id)
-        return {"schema_version": 5, "exported_at": now(), **snapshot,
+        return {"schema_version": 6, "exported_at": now(), **snapshot,
                 "location_comparisons": compare_photo_locations(snapshot)}
 
     def export_bundle(self, case_id: str, destination: Path) -> Path:

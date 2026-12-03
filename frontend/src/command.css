@@ -132,6 +132,12 @@
 .cc-person-candidates strong{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cc-person-candidates .cc-status{flex:0 0 auto}
 .cc-person-candidates>p{margin:10px 5px;color:#ae9e9e;font-size:11px;line-height:1.55}
+.cc-account-check{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 5px;border-bottom:1px solid #543134;color:#e2cfcf}
+.cc-account-check>span{display:grid;gap:4px;min-width:0;flex:1}
+.cc-account-check small{overflow-wrap:anywhere}
+.cc-account-check em{font:10px ui-monospace,SFMono-Regular,Consolas,monospace;color:#c3b4b4;font-style:normal;white-space:nowrap}
+.cc-account-check em.found{color:#ed6b72}.cc-account-check em.blocked{color:#e4ae84}.cc-account-check em.unknown{color:#b1a3a3}
+.cc-account-check a{font-size:10px;white-space:nowrap}
 .cc-person-detail{margin:2px 17px 17px}
 @media(max-width:850px){.cc-person-card-head>button,.cc-person-detail{min-height:44px}}
 @media(max-width:520px){.cc-person-card-head{flex-direction:column}.cc-person-card-head>button{width:100%}}

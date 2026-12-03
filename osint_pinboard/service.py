@@ -71,8 +71,8 @@ class Pinboard:
     def lookup(self, case_id: str, value: str, kind: str | None = None,
                sources: list[str] | None = None) -> dict[str, Any]:
         kind = kind or detect(value)
-        if kind not in {"domain", "ip", "email", "username"}:
-            raise ValueError("Lookup supports domain, ip, email and username")
+        if kind not in {"domain", "ip", "email", "username", "person"}:
+            raise ValueError("Lookup supports domain, ip, email, username and person")
         canonical, normalized = normalize(kind, value)
         names = sources if sources is not None else [name for name, (kinds, _) in PROVIDERS.items() if kind in kinds]
         if not names or any(name not in PROVIDERS or kind not in PROVIDERS[name][0] for name in names):

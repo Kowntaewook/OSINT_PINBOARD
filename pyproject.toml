@@ -27,5 +27,8 @@ pinboard = "osint_pinboard.cli:main"
 [tool.setuptools.packages.find]
 include = ["osint_pinboard*"]
 
+[tool.setuptools.package-data]
+osint_pinboard = ["web/index.html", "web/favicon.svg", "web/earth-surface.jpg", "web/assets/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

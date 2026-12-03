@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import unicodedata
 from urllib.parse import urlsplit
 
-KINDS = {"domain", "ip", "email", "username", "profile", "photo", "text", "other"}
-USERNAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,38}$")
+KINDS = {"domain", "ip", "email", "username", "person", "profile", "photo", "text", "other"}
+USERNAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,252}$")
 EMAIL = re.compile(r"^[^\s@]+@[^\s@]+$")
 
 
@@ -34,8 +35,14 @@ def normalize(kind: str, value: str) -> tuple[str, str]:
         return canonical, canonical
     if kind == "username":
         if not USERNAME.fullmatch(value):
-            raise ValueError("Username may contain letters, digits, dot, dash and underscore")
+            raise ValueError("Username must be at most 253 letters, digits, dots, dashes or underscores")
         return value, value.lower()
+    if kind == "person":
+        name = unicodedata.normalize("NFKC", " ".join(value.split()))
+        if (len(name) < 2 or len(name) > 120 or not any(char.isalpha() for char in name)
+                or any(not (char.isalpha() or char.isspace() or char in "-'’.―") for char in name)):
+            raise ValueError("Person name must be 2–120 letters with spaces or name punctuation")
+        return name, name.casefold()
     if kind == "profile":
         parsed = urlsplit(value)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:

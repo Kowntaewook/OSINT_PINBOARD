@@ -3,6 +3,8 @@ from __future__ import annotations
 import io
 import json
 import math
+import re
+import sqlite3
 import stat
 import shutil
 import subprocess
@@ -18,11 +20,13 @@ from PIL import Image
 
 from osint_pinboard.api import create_app
 from osint_pinboard.cli import main
+from osint_pinboard.db import Store
 from osint_pinboard import providers
 from osint_pinboard.geo_worker import unique_candidates
 from osint_pinboard.photos import geoclip_available, predict_locations
 from osint_pinboard.photos import PhotoAnalysis
 from osint_pinboard.providers import PROVIDERS
+from osint_pinboard.subjects import normalize
 from osint_pinboard.types import Finding, LookupResult
 from osint_pinboard.visual import MODEL_ID, build_clues, inspect_visual, named_visual_phrase
 
@@ -41,6 +45,22 @@ def api(tmp_path):
         token = app.state.board.api_token
         client.headers["Authorization"] = f"Bearer {token}"
         yield client, app
+
+
+def test_browser_workspace_assets_are_served_without_api_token(api):
+    client, _ = api
+    public = {"Authorization": ""}
+    index = client.get("/", headers=public)
+    assert index.status_code == 200
+    assert "OSINT Pinboard" in index.text
+    script = re.search(r'src="(/assets/[^\"]+\.js)"', index.text)
+    assert script is not None
+    assert client.get(script.group(1), headers=public).status_code == 200
+    texture = client.get("/earth-surface.jpg", headers=public)
+    assert texture.status_code == 200
+    assert texture.headers["content-type"] == "image/jpeg"
+    assert client.get("/favicon.svg", headers=public).status_code == 200
+    assert client.get("/api/cases", headers=public).status_code == 401
 
 
 def test_case_evidence_review_and_auth(api, tmp_path):
@@ -80,6 +100,71 @@ def test_case_notes_reject_overlong_input_without_losing_saved_text(api):
     response = client.patch(f"/api/cases/{case['id']}", json={"notes": notes + "b"})
     assert response.status_code == 422
     assert client.get(f"/api/cases/{case['id']}").json()["case"]["notes"] == notes
+
+
+def test_case_and_photo_management_preserves_original_evidence(api, tmp_path):
+    client, app = api
+    case = client.post("/api/cases", json={"title": "Original case"}).json()
+    case_id = case["id"]
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("street.jpg", jpeg(), "image/jpeg")}).json()
+    photo_id = photo["id"]
+    original_digest = photo["sha256"]
+    original_path = app.state.board.photo_path(photo_id)
+
+    changed_case = client.patch(f"/api/cases/{case_id}",
+                                json={"title": "Reviewed case", "notes": "Scope clarified"}).json()
+    assert changed_case["title"] == "Reviewed case"
+    changed_photo = client.patch(f"/api/photos/{photo_id}",
+                                 json={"display_name": "East entrance", "notes": "Compare facade"}).json()
+    assert (changed_photo["display_name"], changed_photo["notes"]) == ("East entrance", "Compare facade")
+    assert changed_photo["original_name"] == "street.jpg"
+    assert changed_photo["sha256"] == original_digest
+    assert original_path.read_bytes() == jpeg()
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    assert snapshot["photos"][0]["display_name"] == "East entrance"
+    assert next(item for item in snapshot["entities"] if item["id"] == photo["entity_id"])["label"] == "East entrance"
+    assert client.patch(f"/api/photos/{photo_id}", json={"display_name": "   "}).status_code == 422
+    assert client.patch(f"/api/photos/{photo_id}", json={"notes": "x" * 20001}).status_code == 422
+    location = client.post(f"/api/photos/{photo_id}/locations",
+                           json={"latitude": 37.5665, "longitude": 126.9780,
+                                 "label": "Candidate"}).json()
+
+    assert client.delete(f"/api/photos/{photo_id}").json() == {"ok": True}
+    assert client.get(f"/api/photos/{photo_id}").status_code == 404
+    assert not original_path.exists()
+    after_delete = client.get(f"/api/cases/{case_id}").json()
+    assert after_delete["photos"] == []
+    assert location["id"] not in {item["id"] for item in after_delete["locations"]}
+    next_photo = client.post(f"/api/cases/{case_id}/photos",
+                             files={"file": ("second.jpg", jpeg(), "image/jpeg")}).json()
+    next_path = app.state.board.photo_path(next_photo["id"])
+    assert client.delete(f"/api/cases/{case_id}").json() == {"ok": True}
+    assert client.get(f"/api/cases/{case_id}").status_code == 404
+    assert not next_path.exists()
+
+
+def test_existing_photo_rows_gain_editable_fields_on_open(tmp_path):
+    database = tmp_path / "pinboard.sqlite3"
+    with sqlite3.connect(database) as conn:
+        conn.execute("""CREATE TABLE photos (
+            id TEXT PRIMARY KEY, case_id TEXT NOT NULL, entity_id TEXT NOT NULL,
+            original_name TEXT NOT NULL, stored_name TEXT NOT NULL, mime TEXT NOT NULL,
+            size INTEGER NOT NULL, sha256 TEXT NOT NULL, metadata TEXT NOT NULL DEFAULT '{}',
+            ocr_text TEXT NOT NULL DEFAULT '', ocr_status TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL, UNIQUE(case_id, sha256))""")
+        conn.execute("INSERT INTO photos VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                     ("legacy", "case", "entity", "old.jpg", "stored.jpg", "image/jpeg",
+                      42, "digest", "{}", "", "", "2025-01-01"))
+    store = Store(tmp_path)
+    try:
+        photo = store.get_photo("legacy")
+        assert photo is not None
+        assert photo["original_name"] == "old.jpg"
+        assert photo["display_name"] == ""
+        assert photo["notes"] == ""
+    finally:
+        store.close()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
@@ -178,6 +263,111 @@ def test_profiles_from_different_services_can_be_reviewed_separately(api, monkey
     statuses = {item["value"]: item["review_status"] for item in current["entities"] if item["type"] == "profile"}
     assert statuses == {"https://github.com/sameuser": "confirmed",
                         "https://gitlab.com/sameuser": "unreviewed"}
+
+
+def test_person_lookup_keeps_name_matches_as_unreviewed_candidates(api, monkeypatch):
+    client, _ = api
+    case_id = client.post("/api/cases", json={"title": "People"}).json()["id"]
+
+    def fake_fetch(url, **_kwargs):
+        if "wbsearchentities" in url:
+            return {"search": [
+                {"id": "Q1", "label": "Ada Lovelace", "description": "mathematician"},
+                {"id": "Q2", "label": "Ada Lovelace", "description": "organization"},
+                {"id": "Q3", "label": "Ada Other", "description": "person"},
+            ]}
+        if "wbgetentities" in url:
+            return {"entities": {
+                "Q1": {"claims": {
+                    "P31": [{"mainsnak": {"datavalue": {"value": {"id": "Q5"}}}}],
+                    "P2002": [{"mainsnak": {"datavalue": {"value": "ada_x"}}}],
+                    "P2003": [{"mainsnak": {"datavalue": {"value": "ada.ig"}}}],
+                    "P2013": [{"mainsnak": {"datavalue": {"value": "ada.fb"}}}],
+                    "P7085": [{"mainsnak": {"datavalue": {"value": "ada.tt"}}}],
+                    "P6634": [{"mainsnak": {"datavalue": {"value": "ada-linkedin"}}}],
+                }},
+                "Q2": {"claims": {"P31": [{"mainsnak": {"datavalue": {"value": {"id": "Q43229"}}}}]}},
+            }}
+        if "api.openalex.org" in url:
+            return {"results": [
+                {"id": "https://openalex.org/A1", "display_name": "Ada Lovelace", "works_count": 2,
+                 "last_known_institutions": [{"display_name": "Example University"}]},
+                {"id": "https://openalex.org/A2", "display_name": "Ada Other"},
+            ]}
+        if "search/users" in url:
+            return {"items": [{"login": "ada-example"}, {"login": "different"}]}
+        if "app.bsky.actor.searchActors" in url:
+            return {"actors": [
+                {"handle": "ada.example.bsky.social", "displayName": "Ada Lovelace"},
+                {"handle": "other.bsky.social", "displayName": "Other Person"},
+            ]}
+        if "users/ada-example" in url:
+            return {"name": "Ada Lovelace", "public_repos": 3}
+        if "users/different" in url:
+            return {"name": "Someone Else"}
+        raise AssertionError(url)
+
+    monkeypatch.setattr(providers, "fetch_json", fake_fetch)
+    result = client.post(f"/api/cases/{case_id}/lookup",
+                         json={"value": "  Ada   Lovelace  ", "type": "person"}).json()
+    assert result["subject"]["value"] == "Ada Lovelace"
+    assert {name: source["saved"] for name, source in result["sources"].items()} == {
+        "wikidata_people": 6, "openalex_people": 1, "github_people": 1, "bluesky_people": 1}
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    profiles = [entity for entity in snapshot["entities"] if entity["type"] == "profile"]
+    assert len(profiles) == 9
+    assert {item["value"] for item in profiles} >= {
+        "https://x.com/ada_x", "https://www.instagram.com/ada.ig/",
+        "https://www.facebook.com/ada.fb", "https://www.tiktok.com/@ada.tt",
+        "https://www.linkedin.com/in/ada-linkedin/",
+        "https://bsky.app/profile/ada.example.bsky.social",
+    }
+    assert all(entity["review_status"] == "unreviewed" for entity in profiles)
+    assert {link["relation"] for link in snapshot["links"]} == {"possible_profile_name_match"}
+    assert all(ob["source_url"] and ob["data"]["identity_verified"] is False
+               for ob in snapshot["observations"] if ob["source"] in {"Wikidata", "OpenAlex", "GitHub", "Bluesky"})
+    assert normalize("person", "  Ada   Lovelace ") == ("Ada Lovelace", "ada lovelace")
+    repeated = client.post(f"/api/cases/{case_id}/lookup",
+                           json={"value": "Ada Lovelace", "type": "person",
+                                 "sources": ["wikidata_people"]}).json()
+    assert repeated["subject"]["id"] == result["subject"]["id"]
+    assert client.post(f"/api/cases/{case_id}/lookup",
+                       json={"value": "https://example.org", "type": "person"}).status_code == 422
+
+
+def test_bluesky_handle_lookup_requires_an_exact_public_profile(api, monkeypatch):
+    client, _ = api
+    case_id = client.post("/api/cases", json={"title": "Social handle"}).json()["id"]
+    monkeypatch.setattr(providers, "fetch_json", lambda url, **_kwargs: {
+        "handle": "example.bsky.social", "displayName": "Example Account",
+    } if "actor=example.bsky.social" in url else None)
+    result = client.post(f"/api/cases/{case_id}/lookup",
+                         json={"value": "example", "type": "username",
+                               "sources": ["bluesky_username"]}).json()
+    assert result["sources"]["bluesky_username"]["saved"] == 1
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    assert any(item["value"] == "https://bsky.app/profile/example.bsky.social"
+               and item["review_status"] == "unreviewed" for item in snapshot["entities"])
+    assert any(item["source"] == "Bluesky" and item["data"]["identity_verified"] is False
+               for item in snapshot["observations"])
+    assert client.post(f"/api/cases/{case_id}/lookup",
+                       json={"value": "missing", "type": "username",
+                             "sources": ["bluesky_username"]}).json()["sources"]["bluesky_username"]["saved"] == 0
+
+
+def test_long_bluesky_handle_is_accepted_as_an_explicit_username(api, monkeypatch):
+    client, _ = api
+    case_id = client.post("/api/cases", json={"title": "Custom handle"}).json()["id"]
+    handle = f"{'a' * 50}.example.org"
+    monkeypatch.setattr(providers, "fetch_json", lambda url, **_kwargs: {
+        "handle": handle, "displayName": "Example Account",
+    } if f"actor={handle}" in url else None)
+    result = client.post(f"/api/cases/{case_id}/lookup",
+                         json={"value": handle, "type": "username",
+                               "sources": ["bluesky_username"]})
+    assert result.status_code == 200
+    assert result.json()["sources"]["bluesky_username"]["saved"] == 1
+    assert normalize("username", handle)[0] == handle
 
 
 def test_email_local_part_case_is_preserved(api):

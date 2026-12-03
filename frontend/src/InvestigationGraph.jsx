@@ -1,0 +1,78 @@
+import { useMemo } from 'react';
+import { ReactFlow, Background, BackgroundVariant, Controls, Handle, Position, MarkerType } from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import { clueText, entityText, methodText } from './api.js';
+
+const tone = { case: '#d8c6c6', photo: '#ef6c73', clue: '#c88990', location: '#e1545c', person: '#f28b8b', domain: '#c9a7a8', ip: '#c9a7a8', username: '#a99295', email: '#a99295', other: '#ad9fa0' };
+
+function IsometricSymbol({ kind }) {
+  const color = tone[kind] || tone.other;
+  return <svg viewBox="0 0 90 86" width="76" height="72" aria-hidden="true">
+    <ellipse cx="45" cy="77" rx="29" ry="5" fill={color} opacity=".12" />
+    <path d="M45 10 72 23 45 36 18 23Z" fill={color} opacity=".88" stroke={color} strokeWidth="1" />
+    <path d="M18 23 45 36 45 66 18 53Z" fill={color} opacity=".18" stroke={color} strokeWidth="1.2" />
+    <path d="M45 36 72 23 72 53 45 66Z" fill={color} opacity=".34" stroke={color} strokeWidth="1.2" />
+    {kind === 'photo' && <><path d="M27 37 39 43 39 55 27 49Z" fill="#1a1113" stroke={color}/><circle cx="31" cy="41" r="2" fill={color}/><path d="m28 48 3-3 3 4 3-2" stroke={color} fill="none" /></>}
+    {kind === 'location' && <><path d="M52 40c0-8 11-8 11 0 0 5-5.5 10-5.5 10S52 45 52 40Z" fill="#1a1113" stroke={color}/><circle cx="57.5" cy="39" r="2" fill={color}/></>}
+    {kind === 'clue' && <><path d="m25 36 12 6m-12 1 12 6m-12 1 8 4" stroke={color} strokeWidth="2"/><path d="m53 43 12-6m-12 13 12-6" stroke={color} strokeWidth="2"/></>}
+    {kind === 'case' && <><path d="m26 37 12 6v11l-12-6Zm28 7 12-6v11l-12 6Z" fill="#1a1113" stroke={color}/><path d="m28 42 7 3m20 3 7-3" stroke={color}/></>}
+    {!['case','photo','location','clue'].includes(kind) && <><path d="m25 36 12 6m-12 1 12 6m-12 1 12 6m17-13 12-6m-12 13 12-6" stroke={color} strokeWidth="1.6"/><circle cx="58" cy="52" r="2" fill={color}/></>}
+  </svg>;
+}
+
+function NodeView({ data, selected }) {
+  return <div className={`graph-node ${selected ? 'is-selected' : ''}`} style={{ '--node-color': tone[data.kind] || tone.other }}>
+    <Handle type="target" position={Position.Left} className="graph-handle" />
+    <div className="node-art"><IsometricSymbol kind={data.kind} /></div>
+    <div className="node-info"><span>{data.typeLabel}</span><strong title={data.label}>{data.label}</strong><small>{data.meta}</small></div>
+    <Handle type="source" position={Position.Right} className="graph-handle" />
+  </div>;
+}
+
+const nodeTypes = { object: NodeView };
+
+function graphData(snapshot) {
+  if (!snapshot) return { nodes: [], edges: [] };
+  const nodes = [];
+  const edges = [];
+  const caseId = `case:${snapshot.case.id}`;
+  nodes.push({ id: caseId, type: 'object', position: { x: 24, y: 170 }, data: { kind: 'case', typeLabel: 'CASE FILE', label: snapshot.case.title, meta: 'Investigation' } });
+  const entityById = new Map(snapshot.entities.map(e => [e.id, e]));
+  const photos = snapshot.photos || [];
+  const photoIds = new Set(photos.map(p => p.entity_id));
+  const lane = { photo: [], clue: [], location: [], entity: [] };
+  photos.forEach((photo) => lane.photo.push({ id: `photo:${photo.id}`, data: { kind: 'photo', typeLabel: 'PHOTO EVIDENCE', label: photo.display_name || photo.original_name, meta: photo.ocr_text ? 'OCR text found' : 'Source image' }, ref: photo }));
+  (snapshot.visual_clues || []).forEach(clue => lane.clue.push({ id: `clue:${clue.id}`, data: { kind: 'clue', typeLabel: clueText[clue.kind] || 'Visual clue', label: clue.label, meta: clue.review_status === 'confirmed' ? 'Confirmed clue' : clue.review_status === 'rejected' ? 'Rejected clue' : 'Review pending' }, ref: clue }));
+  (snapshot.locations || []).forEach(loc => lane.location.push({ id: `location:${loc.id}`, data: { kind: 'location', typeLabel: methodText[loc.method] || 'Location candidate', label: loc.label || `${loc.latitude.toFixed(3)}, ${loc.longitude.toFixed(3)}`, meta: loc.source_visual_clue_review_status === 'rejected' ? 'Source clue rejected' : loc.source_visual_clue_review_status === 'missing' ? 'Source clue missing' : loc.review_status === 'confirmed' ? 'Confirmed candidate' : 'Location candidate' }, ref: loc }));
+  (snapshot.entities || []).filter(entity => !photoIds.has(entity.id)).forEach(entity => lane.entity.push({ id: `entity:${entity.id}`, data: { kind: tone[entity.type] ? entity.type : 'other', typeLabel: entityText[entity.type] || entity.type, label: entity.label || entity.value, meta: entity.review_status === 'confirmed' ? 'Confirmed entity' : 'Public source' }, ref: entity }));
+  const cols = [{ name: 'photo', x: 250 }, { name: 'clue', x: 490 }, { name: 'location', x: 730 }, { name: 'entity', x: 490 }];
+  cols.forEach(({ name, x }) => lane[name].forEach((node, index) => nodes.push({ ...node, type: 'object', position: { x, y: name === 'entity' ? 360 + index * 102 : 24 + index * 102 } })));
+  photos.forEach(photo => {
+    edges.push({ id: `contains:${photo.id}`, source: caseId, target: `photo:${photo.id}`, style: { strokeDasharray: '4 5', stroke: '#766367' } });
+  });
+  lane.entity.forEach(({ ref }) => edges.push({ id: `contains:${ref.id}`, source: caseId, target: `entity:${ref.id}`, style: { strokeDasharray: '4 5', stroke: '#766367' } }));
+  const photoIdByEntity = new Map(photos.map(photo => [photo.entity_id, photo.id]));
+  (snapshot.visual_clues || []).forEach(clue => edges.push({ id: `photo-clue:${clue.id}`, source: `photo:${clue.photo_id}`, target: `clue:${clue.id}`, style: { stroke: '#a86d73' } }));
+  (snapshot.locations || []).forEach(loc => {
+    const sourceClue = loc.evidence?.visual_clue_id;
+    edges.push({ id: `photo-loc:${loc.id}`, source: sourceClue ? `clue:${sourceClue}` : `photo:${loc.photo_id}`, target: `location:${loc.id}`, style: { stroke: '#c88b8f' } });
+  });
+  (snapshot.links || []).forEach(link => {
+    const source = photoIds.has(link.source_id) ? `photo:${photoIdByEntity.get(link.source_id)}` : `entity:${link.source_id}`;
+    const target = photoIds.has(link.target_id) ? `photo:${photoIdByEntity.get(link.target_id)}` : `entity:${link.target_id}`;
+    if (entityById.has(link.source_id) && entityById.has(link.target_id)) edges.push({ id: `link:${link.id}`, source, target, label: link.relation, style: { stroke: '#d96b73' } });
+  });
+  return { nodes, edges: edges.filter(e => nodes.some(n => n.id === e.source) && nodes.some(n => n.id === e.target)).map(edge => ({ ...edge, type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: edge.style?.stroke || '#766367' } })) };
+}
+
+export default function InvestigationGraph({ snapshot, onSelect }) {
+  const { nodes, edges } = useMemo(() => graphData(snapshot), [snapshot]);
+  if (!nodes.length) return <div className="graph-empty">Select a case to view its network.</div>;
+  return <div className="graph-surface">
+    <div className="graph-lane-labels"><span>CASE</span><span>SOURCE</span><span>CLUE</span><span>LOCATION</span></div>
+    <ReactFlow key={snapshot.case.id} nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.14, maxZoom: 1 }} minZoom={0.3} maxZoom={1.6} nodesConnectable={false} elementsSelectable onNodeClick={(_, node) => onSelect(node.id)} proOptions={{ hideAttribution: false }}>
+      <Background variant={BackgroundVariant.Dots} color="#3a292c" gap={22} size={1} />
+      <Controls showInteractive={false} />
+    </ReactFlow>
+  </div>;
+}

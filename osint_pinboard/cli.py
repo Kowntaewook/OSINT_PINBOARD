@@ -36,7 +36,7 @@ def parser() -> argparse.ArgumentParser:
     lookup = commands.add_parser("lookup", help="Run selected public-source lookups")
     lookup.add_argument("case_id")
     lookup.add_argument("value")
-    lookup.add_argument("--type", choices=["domain", "ip", "email", "username"])
+    lookup.add_argument("--type", choices=["domain", "ip", "email", "username", "person"])
     lookup.add_argument("--source", action="append", dest="sources")
 
     entity = commands.add_parser("entity", help="Record or review evidence entities").add_subparsers(dest="action", required=True)

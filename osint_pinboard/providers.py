@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import ipaddress
+import re
+import unicodedata
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import httpx
 
@@ -19,12 +21,13 @@ class ProviderError(Exception):
     pass
 
 
-def fetch_json(url: str, max_bytes: int = MAX_RESPONSE, *, accept: str = "application/json") -> Any:
+def fetch_json(url: str, max_bytes: int = MAX_RESPONSE, *, accept: str = "application/json",
+               empty_statuses: tuple[int, ...] = (404,)) -> Any:
     try:
         with httpx.Client(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=True,
                           headers={"User-Agent": USER_AGENT, "Accept": accept}) as client:
             with client.stream("GET", url) as response:
-                if response.status_code == 404:
+                if response.status_code in empty_statuses:
                     return None
                 if response.status_code == 429:
                     raise ProviderError("Source rate limit reached (HTTP 429)")
@@ -183,6 +186,214 @@ def email_domain(email: str) -> LookupResult:
     return LookupResult("email_domain", "ok", "Email domain checked", (finding,))
 
 
+def _name_key(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+SOCIAL_IDS = {
+    "P2002": ("X", "https://x.com/{}"),
+    "P2003": ("Instagram", "https://www.instagram.com/{}/"),
+    "P2013": ("Facebook", "https://www.facebook.com/{}"),
+    "P7085": ("TikTok", "https://www.tiktok.com/@{}"),
+    "P6634": ("LinkedIn", "https://www.linkedin.com/in/{}/"),
+}
+
+
+def _wikidata_social(entity: dict[str, Any], item_id: str, name: str) -> list[Finding]:
+    findings: list[Finding] = []
+    source_url = f"https://www.wikidata.org/wiki/{item_id}"
+    claims = entity.get("claims") or {}
+    for property_id, (platform, template) in SOCIAL_IDS.items():
+        statements = claims.get(property_id) or []
+        if not isinstance(statements, list):
+            continue
+        for claim in statements[:2]:
+            if not isinstance(claim, dict) or claim.get("rank") == "deprecated":
+                continue
+            value = ((claim.get("mainsnak") or {}).get("datavalue") or {}).get("value")
+            if not isinstance(value, str):
+                continue
+            handle = value.strip().lstrip("@")
+            if not re.fullmatch(r"[\w.-]{2,80}", handle, re.UNICODE):
+                continue
+            profile_url = template.format(quote(handle, safe=".-"))
+            findings.append(_finding(
+                "profile", profile_url, f"{platform}: {handle}",
+                "possible_profile_name_match", "Wikidata", source_url,
+                f"Wikidata item {item_id} for {name} lists this {platform} account; identity is unverified",
+                {"platform": platform, "handle": handle, "wikidata_id": item_id,
+                 "wikidata_property": property_id, "match_basis": "listed_social_identifier",
+                 "identity_verified": False},
+            ))
+    return findings
+
+
+def wikidata_people(name: str) -> LookupResult:
+    language = "ko" if re.search(r"[\uac00-\ud7a3]", name) else "en"
+    search_url = "https://www.wikidata.org/w/api.php?" + urlencode({
+        "action": "wbsearchentities", "search": name, "language": language,
+        "type": "item", "limit": 10, "format": "json",
+    })
+    search = fetch_json(search_url)
+    if not isinstance(search, dict) or not isinstance(search.get("search"), list):
+        raise ProviderError("Unexpected Wikidata search response")
+    matches = [item for item in search["search"][:10] if isinstance(item, dict)
+               and re.fullmatch(r"Q\d+", str(item.get("id", "")))
+               and (_name_key(str(item.get("label", ""))) == _name_key(name)
+                    or _name_key(str((item.get("match") if isinstance(item.get("match"), dict) else {}).get("text", ""))) == _name_key(name))]
+    if not matches:
+        return LookupResult("wikidata_people", "empty", "No exact-name Wikidata entries")
+    ids = [item["id"] for item in matches[:8]]
+    detail_url = "https://www.wikidata.org/w/api.php?" + urlencode({
+        "action": "wbgetentities", "ids": "|".join(ids), "props": "claims",
+        "format": "json",
+    })
+    details = fetch_json(detail_url, max_bytes=4_000_000)
+    if not isinstance(details, dict) or not isinstance(details.get("entities"), dict):
+        raise ProviderError("Unexpected Wikidata entity response")
+    findings: list[Finding] = []
+    people_count = 0
+    social_count = 0
+    for item in matches:
+        entity = details["entities"].get(item["id"])
+        if not isinstance(entity, dict):
+            continue
+        human = any(isinstance(value, dict) and value.get("id") == "Q5"
+                    for claim in (entity.get("claims") or {}).get("P31", []) if isinstance(claim, dict)
+                    for value in [((claim.get("mainsnak") or {}).get("datavalue") or {}).get("value")])
+        if not human:
+            continue
+        profile_url = f"https://www.wikidata.org/wiki/{item['id']}"
+        findings.append(_finding(
+            "profile", profile_url, f"Wikidata: {item.get('label') or name}",
+            "possible_profile_name_match", "Wikidata", profile_url,
+            f"Wikidata human entry matches the name {name}; identity is unverified",
+            {"description": item.get("description"), "match_basis": "exact_name",
+             "identity_verified": False, "wikidata_id": item["id"]},
+        ))
+        people_count += 1
+        social = _wikidata_social(entity, item["id"], name)[:max(0, 10 - social_count)]
+        findings.extend(social)
+        social_count += len(social)
+        if people_count == 5:
+            break
+    return LookupResult("wikidata_people", "ok" if findings else "empty",
+                        f"{people_count} public person entries; {social_count} listed social profiles", tuple(findings))
+
+
+def openalex_people(name: str) -> LookupResult:
+    url = "https://api.openalex.org/authors?" + urlencode({
+        "search": name, "per_page": 10,
+        "select": "id,display_name,display_name_alternatives,works_count,orcid,last_known_institutions",
+    })
+    data = fetch_json(url)
+    if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+        raise ProviderError("Unexpected OpenAlex response")
+    findings: list[Finding] = []
+    for item in data["results"][:10]:
+        if not isinstance(item, dict):
+            continue
+        display = str(item.get("display_name") or "")
+        alternatives = item.get("display_name_alternatives") or []
+        if not isinstance(alternatives, list):
+            alternatives = []
+        if (_name_key(display) != _name_key(name)
+                and not any(_name_key(str(alt)) == _name_key(name) for alt in alternatives[:20])):
+            continue
+        author_id = str(item.get("id") or "").rsplit("/", 1)[-1]
+        if not re.fullmatch(r"A\d+", author_id):
+            continue
+        profile_url = f"https://openalex.org/authors/{author_id}"
+        institutions = [str(inst.get("display_name")) for inst in (item.get("last_known_institutions") or [])[:3]
+                        if isinstance(inst, dict) and inst.get("display_name")]
+        findings.append(_finding(
+            "profile", profile_url, f"OpenAlex: {display}",
+            "possible_profile_name_match", "OpenAlex", profile_url,
+            f"OpenAlex author record matches the name {name}; identity is unverified",
+            {"institutions": institutions, "works_count": item.get("works_count"),
+             "orcid": item.get("orcid"), "match_basis": "exact_name", "identity_verified": False},
+        ))
+        if len(findings) == 5:
+            break
+    return LookupResult("openalex_people", "ok" if findings else "empty",
+                        f"{len(findings)} public author candidates", tuple(findings))
+
+
+def github_people(name: str) -> LookupResult:
+    query = f'"{name}" in:fullname type:user'
+    url = "https://api.github.com/search/users?" + urlencode({"q": query, "per_page": 5})
+    data = fetch_json(url)
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        raise ProviderError("Unexpected GitHub user search response")
+    findings: list[Finding] = []
+    for item in data["items"][:5]:
+        if not isinstance(item, dict) or not isinstance(item.get("login"), str):
+            continue
+        login = item["login"]
+        account = fetch_json(f"https://api.github.com/users/{quote(login, safe='')}")
+        if not isinstance(account, dict) or _name_key(str(account.get("name") or "")) != _name_key(name):
+            continue
+        profile_url = f"https://github.com/{quote(login, safe='')}"
+        findings.append(_finding(
+            "profile", profile_url, f"GitHub: {login}",
+            "possible_profile_name_match", "GitHub", profile_url,
+            f"Public GitHub profile displays the name {name}; identity is unverified",
+            {"display_name": account.get("name"), "bio": account.get("bio"),
+             "company": account.get("company"), "public_repos": account.get("public_repos"),
+             "match_basis": "exact_name", "identity_verified": False},
+        ))
+        if len(findings) == 5:
+            break
+    return LookupResult("github_people", "ok" if findings else "empty",
+                        f"{len(findings)} public account candidates", tuple(findings))
+
+
+def bluesky_people(name: str) -> LookupResult:
+    url = "https://public.api.bsky.app/xrpc/app.bsky.actor.searchActors?" + urlencode({
+        "q": name, "limit": 20,
+    })
+    data = fetch_json(url)
+    if not isinstance(data, dict) or not isinstance(data.get("actors"), list):
+        raise ProviderError("Unexpected Bluesky search response")
+    findings: list[Finding] = []
+    for actor in data["actors"][:20]:
+        if not isinstance(actor, dict) or _name_key(str(actor.get("displayName") or "")) != _name_key(name):
+            continue
+        handle = actor.get("handle")
+        if not isinstance(handle, str) or not re.fullmatch(r"[A-Za-z0-9.-]{3,253}", handle):
+            continue
+        profile_url = f"https://bsky.app/profile/{quote(handle, safe='.-')}"
+        findings.append(_finding(
+            "profile", profile_url, f"Bluesky: @{handle}",
+            "possible_profile_name_match", "Bluesky", profile_url,
+            f"Public Bluesky profile displays the name {name}; identity is unverified",
+            {"platform": "Bluesky", "handle": handle, "description": actor.get("description"),
+             "match_basis": "exact_display_name", "identity_verified": False},
+        ))
+        if len(findings) == 5:
+            break
+    return LookupResult("bluesky_people", "ok" if findings else "empty",
+                        f"{len(findings)} public social account candidates", tuple(findings))
+
+
+def bluesky_username(username: str) -> LookupResult:
+    handle = username if "." in username else f"{username}.bsky.social"
+    url = "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?" + urlencode({"actor": handle})
+    profile = fetch_json(url, empty_statuses=(400, 404))
+    if profile is None:
+        return LookupResult("bluesky_username", "empty", "Bluesky account not found")
+    if not isinstance(profile, dict) or _name_key(str(profile.get("handle") or "")) != _name_key(handle):
+        raise ProviderError("Unexpected Bluesky profile response")
+    profile_url = f"https://bsky.app/profile/{quote(handle, safe='.-')}"
+    finding = _finding(
+        "profile", profile_url, f"Bluesky: @{handle}", "profile", "Bluesky", profile_url,
+        f"Public Bluesky account for the exact handle {handle}; account owner is unverified",
+        {"platform": "Bluesky", "handle": handle, "display_name": profile.get("displayName"),
+         "description": profile.get("description"), "identity_verified": False},
+    )
+    return LookupResult("bluesky_username", "ok", "Public Bluesky account found", (finding,))
+
+
 PROVIDERS: dict[str, tuple[set[str], Callable[[str], LookupResult]]] = {
     "dns": ({"domain"}, dns),
     "rdap": ({"domain"}, rdap),
@@ -191,4 +402,9 @@ PROVIDERS: dict[str, tuple[set[str], Callable[[str], LookupResult]]] = {
     "github": ({"username"}, github),
     "gitlab": ({"username"}, gitlab),
     "email_domain": ({"email"}, email_domain),
+    "wikidata_people": ({"person"}, wikidata_people),
+    "openalex_people": ({"person"}, openalex_people),
+    "github_people": ({"person"}, github_people),
+    "bluesky_people": ({"person"}, bluesky_people),
+    "bluesky_username": ({"username"}, bluesky_username),
 }

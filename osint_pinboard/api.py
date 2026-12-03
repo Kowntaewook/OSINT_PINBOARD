@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
@@ -24,6 +25,11 @@ class CaseIn(BaseModel):
 
 class CasePatch(BaseModel):
     title: str | None = None
+    notes: str | None = None
+
+
+class PhotoPatch(BaseModel):
+    display_name: str | None = None
     notes: str | None = None
 
 
@@ -66,6 +72,7 @@ class LocationIn(BaseModel):
 
 def create_app(data_dir: Path | None = None) -> FastAPI:
     board = Pinboard(data_dir)
+    web_dir = Path(__file__).with_name("web")
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -177,6 +184,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             raise KeyError("Photo not found")
         return photo
 
+    @app.patch("/api/photos/{photo_id}", dependencies=protected)
+    def update_photo(photo_id: str, body: PhotoPatch):
+        return board.store.update_photo(photo_id, body.display_name, body.notes)
+
     @app.get("/api/photos/{photo_id}/file", dependencies=protected)
     def photo_file(photo_id: str):
         photo = board.store.get_photo(photo_id)
@@ -235,5 +246,26 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         return FileResponse(destination, media_type="application/zip",
                             filename=f"osint-pinboard-{case_id[:8]}.zip",
                             background=BackgroundTask(destination.unlink, missing_ok=True))
+
+    @app.get("/", include_in_schema=False)
+    def frontend():
+        if not (web_dir / "index.html").is_file():
+            raise HTTPException(404, "Frontend build is missing; run npm install && npm run build in frontend/")
+        return FileResponse(web_dir / "index.html", media_type="text/html")
+
+    @app.get("/earth-surface.jpg", include_in_schema=False)
+    def earth_texture():
+        if not (web_dir / "earth-surface.jpg").is_file():
+            raise HTTPException(404, "Earth texture is missing")
+        return FileResponse(web_dir / "earth-surface.jpg", media_type="image/jpeg")
+
+    @app.get("/favicon.svg", include_in_schema=False)
+    def favicon():
+        if not (web_dir / "favicon.svg").is_file():
+            raise HTTPException(404, "Frontend icon is missing")
+        return FileResponse(web_dir / "favicon.svg", media_type="image/svg+xml")
+
+    if (web_dir / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=web_dir / "assets"), name="frontend-assets")
 
     return app

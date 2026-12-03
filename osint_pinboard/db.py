@@ -121,6 +121,11 @@ class Store:
                 CREATE INDEX IF NOT EXISTS runs_case ON runs(case_id);
                 """
             )
+            photo_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(photos)")}
+            if "display_name" not in photo_columns:
+                self.conn.execute("ALTER TABLE photos ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
+            if "notes" not in photo_columns:
+                self.conn.execute("ALTER TABLE photos ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
             self.conn.commit()
             for path in (database, Path(f"{database}-wal"), Path(f"{database}-shm")):
                 if path.exists():
@@ -279,7 +284,7 @@ class Store:
                   ocr_text: str, ocr_status: str) -> dict[str, Any]:
         photo_id = new_id()
         with self.transaction() as db:
-            db.execute("INSERT INTO photos VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            db.execute("INSERT INTO photos(id,case_id,entity_id,original_name,stored_name,mime,size,sha256,metadata,ocr_text,ocr_status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                        (photo_id, case_id, entity_id, original_name, stored_name, mime,
                         size, sha256, json.dumps(metadata, ensure_ascii=False),
                         ocr_text, ocr_status, now()))
@@ -296,6 +301,25 @@ class Store:
         with self.lock:
             row = self.conn.execute("SELECT * FROM photos WHERE id=?", (photo_id,)).fetchone()
         return decode(row, "metadata")
+
+    def update_photo(self, photo_id: str, display_name: str | None = None,
+                     notes: str | None = None) -> dict[str, Any]:
+        photo = self.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        if display_name is not None and (not display_name.strip() or len(display_name.strip()) > 255):
+            raise ValueError("Photo display name must be 1–255 characters")
+        if notes is not None and len(notes) > MAX_CASE_NOTES:
+            raise ValueError(f"Photo notes must be at most {MAX_CASE_NOTES} characters")
+        with self.transaction() as db:
+            if display_name is not None:
+                name = display_name.strip()
+                db.execute("UPDATE photos SET display_name=? WHERE id=?", (name, photo_id))
+                db.execute("UPDATE entities SET label=? WHERE id=?", (name, photo["entity_id"]))
+            if notes is not None:
+                db.execute("UPDATE photos SET notes=? WHERE id=?", (notes, photo_id))
+        self.touch(photo["case_id"])
+        return self.get_photo(photo_id)  # type: ignore[return-value]
 
     def update_photo_analysis(self, photo_id: str, metadata: dict[str, Any],
                               ocr_text: str, ocr_status: str) -> dict[str, Any]:

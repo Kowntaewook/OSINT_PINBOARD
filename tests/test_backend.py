@@ -20,7 +20,7 @@ from PIL import Image
 
 from osint_pinboard.api import create_app
 from osint_pinboard.cli import main
-from osint_pinboard.db import Store
+from osint_pinboard.db import DB_SCHEMA_VERSION, Store
 from osint_pinboard import providers
 from osint_pinboard.geo_worker import oriented_input, unique_candidates
 from osint_pinboard.photos import (_coordinate, _exiftool_metadata,
@@ -213,7 +213,7 @@ def test_existing_photo_rows_gain_editable_fields_on_open(tmp_path):
         assert photo["original_name"] == "old.jpg"
         assert photo["display_name"] == ""
         assert photo["notes"] == ""
-        assert store.conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert store.conn.execute("PRAGMA user_version").fetchone()[0] == DB_SCHEMA_VERSION
     finally:
         store.close()
     reopened = Store(tmp_path)

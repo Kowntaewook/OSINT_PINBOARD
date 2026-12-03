@@ -33,6 +33,7 @@ from .street_reference import (download_thumbnail, megaloc_available, rank_with_
                                search_panoramax)
 from .types import LookupResult
 from .visual import inspect_visual, named_visual_phrase, vision_available
+from .videos import MAX_VIDEO_BYTES, extract_frame, frame_offsets, inspect_video, video_type
 
 
 def default_data_dir() -> Path:
@@ -76,6 +77,7 @@ class Pinboard:
         return {"version": __version__, "data_dir": str(self.store.root),
                 "exiftool": bool(shutil.which("exiftool")),
                 "tesseract": bool(shutil.which("tesseract")),
+                "video_analysis": bool(shutil.which("ffmpeg") and shutil.which("ffprobe")),
                 "geoclip": geoclip_available(),
                 "plonk": plonk_available(),
                 "indexed_social_search": indexed_social_available(),
@@ -223,7 +225,8 @@ class Pinboard:
         return {"handle": result["handle"], "fetched": result["fetched"], "scanned": result["scanned"],
                 "saved": added, "matched": len(saved), "suggestions": saved}
 
-    def add_photo(self, case_id: str, filename: str, data: bytes) -> dict[str, Any]:
+    def add_photo(self, case_id: str, filename: str, data: bytes,
+                  auto_predict: bool = True) -> dict[str, Any]:
         self.store.require_case(case_id)
         if not data or len(data) > MAX_PHOTO_BYTES:
             raise ValueError(f"Photo must be 1–{MAX_PHOTO_BYTES // (1024 * 1024)} MB")
@@ -266,8 +269,61 @@ class Pinboard:
             path.unlink(missing_ok=True)
             raise
         assert photo is not None
-        self._schedule_auto_plonk(photo)
+        if auto_predict:
+            self._schedule_auto_plonk(photo)
         return photo
+
+    def add_video(self, case_id: str, filename: str, data: bytes) -> dict[str, Any]:
+        self.store.require_case(case_id)
+        if not data or len(data) > MAX_VIDEO_BYTES:
+            raise ValueError(f"Video must be 1–{MAX_VIDEO_BYTES // (1024 * 1024)} MB")
+        mime, ext = video_type(data)
+        digest = hashlib.sha256(data).hexdigest()
+        existing = self.store.find_video(case_id, digest)
+        if existing:
+            return existing
+        safe_name = Path(filename).name[:255] or "video" + ext
+        stored_name = secrets.token_hex(16) + ext
+        path = self.store.uploads / stored_name
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        video: dict[str, Any] | None = None
+        new_photos: list[str] = []
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+            metadata = inspect_video(path)
+            with tempfile.TemporaryDirectory(dir=self.store.root) as temporary:
+                frames = []
+                for ordinal, offset in enumerate(frame_offsets(metadata["duration_seconds"]), 1):
+                    frame_path = Path(temporary) / f"frame-{ordinal}.jpg"
+                    extract_frame(path, offset, frame_path)
+                    frames.append((ordinal, offset, frame_path.read_bytes()))
+            entity = self.store.upsert_entity(case_id, "video", digest, digest, safe_name,
+                                              {"mime": mime, "sha256": digest})
+            video = self.store.add_video(case_id, entity["id"], safe_name, stored_name,
+                                         mime, len(data), digest, metadata)
+            self.store.add_observation(case_id, entity["id"], "local_file", "Video imported",
+                                       None, {"sha256": digest, "original_name": safe_name,
+                                              "size": len(data), "duration_seconds": metadata["duration_seconds"]})
+            for ordinal, offset, frame_data in frames:
+                prior = self.store.find_photo(case_id, hashlib.sha256(frame_data).hexdigest())
+                label = f"{safe_name[:220]} · {offset:.2f}s"
+                photo = self.add_photo(case_id, label + ".jpg", frame_data, auto_predict=False)
+                if not prior:
+                    new_photos.append(photo["id"])
+                self.store.add_video_frame(video["id"], photo["id"], ordinal, offset)
+                self.store.add_link(case_id, entity["id"], photo["entity_id"], "sampled_frame")
+            self.store.add_run(case_id, entity["id"], "video_frames", "ok",
+                               f"{len(frames)} frames sampled; OCR complete; run visual/location models on selected frames",
+                               now())
+            return video
+        except BaseException:
+            if video:
+                self.store.delete_video(video["id"])
+            for photo_id in new_photos:
+                self.delete_photo(photo_id)
+            path.unlink(missing_ok=True)
+            raise
 
     def _schedule_auto_plonk(self, photo: dict[str, Any]) -> None:
         """Run the default model off the upload request; keep the imported photo on failure."""
@@ -607,6 +663,18 @@ class Pinboard:
             raise FileNotFoundError("Photo file missing")
         return path
 
+    def video_path(self, video_id: str) -> Path:
+        video = self.store.get_video(video_id)
+        if not video:
+            raise KeyError("Video not found")
+        name = video["stored_name"]
+        if not re.fullmatch(r"[a-f0-9]{32}\.(mp4|mov|webm)", name):
+            raise ValueError("Invalid stored video name")
+        path = self.store.uploads / name
+        if not path.is_file():
+            raise FileNotFoundError("Video file missing")
+        return path
+
     def search_street_references(self, photo_id: str, location_id: str,
                                  radius_km: float = 2.0) -> dict[str, Any]:
         """Compare the photo locally with bounded imagery near a selected candidate."""
@@ -684,6 +752,10 @@ class Pinboard:
         name = self.store.delete_photo(photo_id)
         (self.store.uploads / name).unlink(missing_ok=True)
 
+    def delete_video(self, video_id: str) -> None:
+        name = self.store.delete_video(video_id)
+        (self.store.uploads / name).unlink(missing_ok=True)
+
     def delete_case(self, case_id: str) -> None:
         names = self.store.delete_case(case_id)
         for name in names:
@@ -701,13 +773,19 @@ class Pinboard:
                 archive.writestr("manifest.json", json.dumps(snapshot, ensure_ascii=False, indent=2))
                 for photo in snapshot["photos"]:
                     archive.write(self.photo_path(photo["id"]), f"photos/{photo['stored_name']}")
+                for video in snapshot["videos"]:
+                    archive.write(self.video_path(video["id"]), f"videos/{video['stored_name']}")
             with ZipFile(path) as archive:
                 if archive.testzip() is not None:
                     raise RuntimeError("Export ZIP integrity check failed")
                 if set(archive.namelist()) != {"manifest.json"} | {
-                        f"photos/{photo['stored_name']}" for photo in snapshot["photos"]}:
+                        f"photos/{photo['stored_name']}" for photo in snapshot["photos"]} | {
+                        f"videos/{video['stored_name']}" for video in snapshot["videos"]}:
                     raise RuntimeError("Export ZIP content check failed")
                 for photo in snapshot["photos"]:
                     if hashlib.sha256(archive.read(f"photos/{photo['stored_name']}")).hexdigest() != photo["sha256"]:
                         raise RuntimeError("Export photo checksum failed")
+                for video in snapshot["videos"]:
+                    if hashlib.sha256(archive.read(f"videos/{video['stored_name']}")).hexdigest() != video["sha256"]:
+                        raise RuntimeError("Export video checksum failed")
         return atomic_file(destination, write)

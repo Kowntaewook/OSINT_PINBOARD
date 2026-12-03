@@ -56,6 +56,8 @@ Windows에서는 가상 환경 활성화에 `.venv\Scripts\activate`를 사용�
 pinboard case create "거리 사진 조사"
 pinboard case list
 pinboard photo add CASE_ID ./street.jpg
+pinboard video add CASE_ID ./walkthrough.mp4
+pinboard video show VIDEO_ID
 pinboard case show CASE_ID
 pinboard photo predict PHOTO_ID
 pinboard photo predict-geoclip PHOTO_ID
@@ -151,6 +153,8 @@ pinboard solar add PHOTO_ID --captured-at 2026-06-21T13:00:00+01:00 --time-sourc
 
 ## 웹 작업 공간
 
+VIDEOS 화면에서 MP4·MOV·WebM 원본을 업로드하고 재생할 수 있습니다. 로컬 `ffmpeg`·`ffprobe`가 필요하며 제한은 100 MB, 5분, 가로·세로 각각 4096 px입니다. 길이·해상도·코덱을 기록하고 최대 5개 시점의 장면을 사진 증거로 저장합니다. 장면을 열어 기존 OCR·시각 단서·위치 추정 기능을 실행할 수 있습니다. 영상 전체 장면과 음성은 자동 분석하지 않으며, 영상 내 시점은 촬영 일시가 아닙니다. 원본 영상을 삭제해도 추출된 장면은 사진 증거로 남습니다.
+
 ```bash
 pinboard serve --port 8787
 pinboard token
@@ -158,7 +162,7 @@ pinboard token
 
 브라우저에서 `http://127.0.0.1:8787`을 열면 영어 인터페이스가 나타납니다. 처음에는 읽기 전용 예시 사건을 보여줍니다. 우측 상단 연결 아이콘에 `pinboard token` 값을 입력하면 로컬 사건과 사진·사람·관계·위치 후보를 관리할 수 있습니다. PEOPLE의 **Search a name**은 공개 프로필 후보를 모으며 X·Instagram·Facebook의 색인된 계정 페이지도 조회합니다. 동명이인별 person record와 프로필 연결·출처 근거를 따로 검토합니다. PHOTOS의 **Search place names**는 선택한 문구를 Wikipedia·Photon(OSM 색인)·Bluesky에 보내고, 위치 후보의 **Compare nearby street photos**는 선택된 2 km 영역을 Panoramax에 보내 참조 사진을 로컬 MegaLoc으로 비교합니다. 업로드 사진 픽셀은 외부로 전송하지 않습니다. 장소 지도 타일은 버튼을 눌러야 요청합니다. 사건·사진 수정과 삭제, 검토, 내보내기는 로컬 사건에서 사용할 수 있습니다.
 
-3D 지구본의 후보를 선택하면 출처, 좌표, 근거, 위치 자체와 원본 시각 단서의 검토 상태를 볼 수 있습니다. 상세 지도는 **Load detailed map**을 누를 때 해당 후보 지역의 타일을 OpenStreetMap 서버에 요청하므로 조회 지역과 접속 IP가 외부 서버에 전달됩니다. 왼쪽의 데이터 레이어와 오른쪽의 근거 패널은 접거나 펼칠 수 있습니다. NETWORK 화면은 사건의 관계 그래프, PEOPLE 화면은 이름별 공개 프로필 후보, PHOTOS 화면은 사진과 추출 단서, ACTIVITY 화면은 관찰 및 분석 기록을 보여줍니다. 지구본용 텍스처는 [three-globe 예제 이미지](https://github.com/vasturiano/three-globe/blob/master/example/img/earth-blue-marble.jpg)를 앱에 포함한 것입니다.
+3D 지구본의 후보를 선택하면 출처, 좌표, 근거, 위치 자체와 원본 시각 단서의 검토 상태를 볼 수 있습니다. 상세 지도는 **Load detailed map**을 누를 때 해당 후보 지역의 타일을 OpenStreetMap 서버에 요청하므로 조회 지역과 접속 IP가 외부 서버에 전달됩니다. 왼쪽의 데이터 레이어와 오른쪽의 근거 패널은 접거나 펼칠 수 있습니다. NETWORK 화면은 사건의 관계 그래프, PEOPLE 화면은 이름별 공개 프로필 후보, PHOTOS 화면은 사진과 추출 단서, VIDEOS 화면은 영상과 추출 장면, ACTIVITY 화면은 관찰 및 분석 기록을 보여줍니다. 지구본용 텍스처는 [three-globe 예제 이미지](https://github.com/vasturiano/three-globe/blob/master/example/img/earth-blue-marble.jpg)를 앱에 포함한 것입니다.
 
 프런트엔드를 수정했다면 Node.js 환경에서 다음 명령으로 다시 빌드하세요. 빌드 결과는 Python 패키지의 `osint_pinboard/web/`에 들어갑니다.
 
@@ -191,6 +195,7 @@ pinboard token
 | 출처 기반 관계 주장 | `POST /api/people/{person_id}/relationship-claims`, `PATCH/DELETE /api/relationship-claims/{claim_id}` |
 | 공개 SNS 게시물 제안 | `POST /api/cases/{case_id}/social/scan`, `PATCH /api/social-suggestions/{suggestion_id}/review` |
 | 사진 업로드 | `POST /api/cases/{case_id}/photos` (`multipart/form-data`, `file`) |
+| 영상 업로드·조회·삭제 | `POST /api/cases/{case_id}/videos`, `GET /api/videos/{video_id}`, `GET /api/videos/{video_id}/file`, `DELETE /api/videos/{video_id}` |
 | 사진 상세·수정·삭제 | `GET/PATCH/DELETE /api/photos/{photo_id}` (`PATCH`: `display_name`, `notes`) |
 | 사진 파일·모델 후보 | `GET /api/photos/{photo_id}/file`, `GET /api/photos/{photo_id}/oriented-image`, `POST /api/photos/{photo_id}/predict` |
 | 사진 재분석 | `POST /api/photos/{photo_id}/analyze` |
@@ -201,9 +206,9 @@ pinboard token
 | 출처 및 설치 상태 | `GET /api/sources`, `GET /api/capabilities` |
 | ZIP 내보내기 | `GET /api/cases/{case_id}/bundle` |
 
-CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `manifest.json`과 원본 사진이 들어 있습니다. JSON만 필요하면 `pinboard export CASE_ID ./case.json`을 사용하세요. 현재 내보내기 형식은 `schema_version: 6`이며 `visual_clues`, `person_records`, `profile_matches`, `relationship_claims`, `social_suggestions`, `account_checks`, `solar_checks`, 파생된 `location_comparisons`를 포함합니다. `solar_checks.annotation`에는 사용자가 표시한 사진 점이 들어갈 수 있습니다. 새 검증 기록은 생성 시점의 후보별 계산 결과를 보존하므로 이후 후보를 추가했다면 검증을 다시 실행하세요.
+CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `manifest.json`과 원본 사진·영상이 들어 있습니다. JSON만 필요하면 `pinboard export CASE_ID ./case.json`을 사용하세요. 현재 내보내기 형식은 `schema_version: 6`이며 `visual_clues`, `person_records`, `profile_matches`, `relationship_claims`, `social_suggestions`, `account_checks`, `solar_checks`, 파생된 `location_comparisons`를 포함합니다. `solar_checks.annotation`에는 사용자가 표시한 사진 점이 들어갈 수 있습니다. 새 검증 기록은 생성 시점의 후보별 계산 결과를 보존하므로 이후 후보를 추가했다면 검증을 다시 실행하세요.
 
-사건 ZIP/JSON은 공유·검토용 증거 내보내기입니다. 전체 작업 공간을 복구하려면 `pinboard --data-dir ./data backup ./workspace-backup.zip`을 사용하세요. SQLite의 일관된 스냅샷과 참조 중인 원본 사진을 해시와 함께 묶고 완성 파일만 목적지에 교체합니다. `pinboard restore ./workspace-backup.zip ./restored-data`는 ZIP·해시·DB를 확인한 다음 **존재하지 않는 새 디렉터리**에만 복원하며 새 API 토큰을 생성합니다. 복원된 폴더로 서버를 실행하려면 `pinboard --data-dir ./restored-data serve`를 사용하세요. 10 GB를 넘는 백업은 생성하지 않으며, 실행 중 파일 삭제가 백업과 충돌하면 백업이 실패할 수 있으므로 그 경우 다시 시도하세요. 기존 작업 공간을 덮어쓰지 않습니다.
+사건 ZIP/JSON은 공유·검토용 증거 내보내기입니다. 전체 작업 공간을 복구하려면 `pinboard --data-dir ./data backup ./workspace-backup.zip`을 사용하세요. SQLite의 일관된 스냅샷과 참조 중인 원본 사진·영상을 해시와 함께 묶고 완성 파일만 목적지에 교체합니다. `pinboard restore ./workspace-backup.zip ./restored-data`는 ZIP·해시·DB를 확인한 다음 **존재하지 않는 새 디렉터리**에만 복원하며 새 API 토큰을 생성합니다. 복원된 폴더로 서버를 실행하려면 `pinboard --data-dir ./restored-data serve`를 사용하세요. 10 GB를 넘는 백업은 생성하지 않으며, 실행 중 파일 삭제가 백업과 충돌하면 백업이 실패할 수 있으므로 그 경우 다시 시도하세요. 기존 작업 공간을 덮어쓰지 않습니다.
 
 ## 저장과 해석
 

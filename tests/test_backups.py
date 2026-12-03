@@ -151,6 +151,6 @@ def test_cli_reports_newer_database_schema_without_traceback(tmp_path, capsys):
     root = tmp_path / "newer"
     root.mkdir()
     with sqlite3.connect(root / "pinboard.sqlite3") as db:
-        db.execute("PRAGMA user_version=2")
+        db.execute(f"PRAGMA user_version={backups.DB_SCHEMA_VERSION + 1}")
     assert main(["--data-dir", str(root), "capabilities"]) == 1
     assert "newer than this application" in capsys.readouterr().err

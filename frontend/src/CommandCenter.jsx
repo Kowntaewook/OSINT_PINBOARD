@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowDownToLine, ArrowLeft, ArrowRight, Camera, Check, ChevronDown, CircleDot, Compass, Crosshair, Database, FileImage, FileSearch, GitBranch, Globe2, ImagePlus, Info, Layers3, Link2, LoaderCircle, LockKeyhole, MapPin, Network, Pencil, Plus, Radar, RefreshCcw, Search, ShieldCheck, Sparkles, Trash2, Upload, Users, X } from 'lucide-react';
+import { Activity, ArrowDownToLine, ArrowLeft, ArrowRight, Camera, Check, ChevronDown, CircleDot, Compass, Crosshair, Database, Film, FileImage, FileSearch, GitBranch, Globe2, ImagePlus, Info, Layers3, Link2, LoaderCircle, LockKeyhole, MapPin, Network, Pencil, Plus, Radar, RefreshCcw, Search, ShieldCheck, Sparkles, Trash2, Upload, Users, X } from 'lucide-react';
 import { api, clueText, entityText, jsonBody, methodText, statusText } from './api.js';
 import { demoCases, demoSnapshot } from './demo.js';
 
@@ -26,6 +26,7 @@ const modes = [
   { id: 'graph', text: 'NETWORK', icon: GitBranch },
   { id: 'people', text: 'PEOPLE', icon: Users },
   { id: 'photos', text: 'PHOTOS', icon: Camera },
+  { id: 'videos', text: 'VIDEOS', icon: Film },
   { id: 'activity', text: 'ACTIVITY', icon: Activity },
 ];
 const layerNames = { exif: 'EXIF GPS', plonk: 'PLONK MODEL', geoclip: 'GEOCLIP MODEL', document: 'PLACE CLUES', street_reference: 'STREET IMAGES', manual: 'MANUAL POINTS' };
@@ -49,6 +50,32 @@ function SocialSearchLinks({ query }) { return <span>{publicSocialLinks(query).m
 const bucket = method => ['ocr_wikipedia', 'visual_wikipedia', 'ocr_osm', 'visual_osm'].includes(method) ? 'document' : method;
 const stamp = value => { const date = new Date(value); return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(date); };
 const jsonSummary = object => Object.entries(object || {}).map(([key, value]) => `${key}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join(' · ');
+const metadataField = (metadata, ...names) => {
+  for (const name of names) {
+    const found = Object.entries(metadata || {}).find(([key, value]) => (key === name || key.endsWith(`:${name}`)) && value != null && String(value).trim());
+    if (found) return String(found[1]);
+  }
+  return null;
+};
+
+function PhotoMetadata({ photo, locations }) {
+  const metadata = photo.metadata || {};
+  const gps = locations.find(item => item.photo_id === photo.id && item.method === 'exif');
+  const captured = metadataField(metadata, 'DateTimeOriginal', 'CreateDate');
+  const camera = [metadataField(metadata, 'Make'), metadataField(metadata, 'Model')].filter(Boolean).join(' ');
+  const format = metadataField(metadata, 'format', 'FileType') || photo.mime;
+  const width = metadataField(metadata, 'width', 'ImageWidth');
+  const height = metadataField(metadata, 'height', 'ImageHeight');
+  return <section className="cc-record-evidence cc-photo-metadata">
+    <span>FILE METADATA</span>
+    <div><span>Embedded GPS</span><strong>{gps ? `${gps.latitude.toFixed(6)}, ${gps.longitude.toFixed(6)}` : 'Not embedded'}</strong></div>
+    <div><span>Capture time</span><strong>{captured || 'Not embedded'}</strong></div>
+    <div><span>Camera</span><strong>{camera || 'Not embedded'}</strong></div>
+    <div><span>File</span><strong>{format}{width && height ? ` · ${width} × ${height}` : ''}</strong></div>
+    {!gps && !captured && !camera && <p>No EXIF GPS, capture time, or camera information was found in this uploaded file.</p>}
+    <details><summary>All stored metadata fields</summary><pre>{JSON.stringify(metadata, null, 2)}</pre></details>
+  </section>;
+}
 
 function useUtcClock() {
   const [now, setNow] = useState(new Date());
@@ -140,6 +167,22 @@ function PhotoImage({ photo, token, demo }) {
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [photo?.id, token, demo]);
   return url ? <img src={url} alt={photo.display_name || photo.original_name} /> : <div className="cc-photo-empty"><FileImage size={30} strokeWidth={1.2}/><span>{demo ? 'ILLUSTRATIVE RECORD' : 'IMAGE PREVIEW'}</span></div>;
+}
+
+function VideoPlayer({ video, token, demo }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!video || demo || !token) return;
+    let active = true;
+    let objectUrl = '';
+    api(`/api/videos/${video.id}/file`, token, { raw: true }).then(response => response.blob()).then(blob => {
+      if (!active) return;
+      objectUrl = URL.createObjectURL(blob);
+      setUrl(objectUrl);
+    }).catch(() => setUrl(''));
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [video?.id, token, demo]);
+  return url ? <video src={url} controls preload="metadata" aria-label={video.original_name}/> : <div className="cc-photo-empty"><Film size={30}/><span>LOADING VIDEO</span></div>;
 }
 
 function LocationComparison({ photo, snapshot, onSelect }) {
@@ -253,7 +296,7 @@ function FormModal({ kind, target, onClose, onSubmit, onDemo, snapshot, busy, de
       .catch(failure => { if (active) setError(failure.message); });
     return () => { active = false; };
   }, [kind, target?.id, token]);
-  const heading = { connect: 'Connect local workspace', case: 'Create case', editCase: 'Edit case', deleteCase: 'Delete case', editPhoto: 'Edit photo details', deletePhoto: 'Delete photo', personRecord: 'Add person record', editPersonRecord: 'Edit person record', deletePersonRecord: 'Delete person record', profileMatch: 'Link public profile', editProfileMatch: 'Edit profile evidence', deleteProfileMatch: 'Remove profile link', relationshipClaim: 'Add sourced relationship', socialScan: 'Scan recent public posts', socialClaim: 'Draft claim from public post', editRelationshipClaim: 'Edit relationship source', deleteRelationshipClaim: 'Remove relationship claim', solarCheck: 'Compare shadow with candidates', deleteSolarCheck: 'Remove shadow check', lookup: 'Public-source lookup', personLookup: 'Search a name', accountCheck: 'Check public usernames', profileImport: 'Import a public profile', entity: 'Add entity', link: 'Add relationship', location: 'Add location candidate', searchClues: 'Review place-name queries' }[kind];
+  const heading = { connect: 'Connect local workspace', case: 'Create case', editCase: 'Edit case', deleteCase: 'Delete case', editPhoto: 'Edit photo details', deletePhoto: 'Delete photo', deleteVideo: 'Delete video', personRecord: 'Add person record', editPersonRecord: 'Edit person record', deletePersonRecord: 'Delete person record', profileMatch: 'Link public profile', editProfileMatch: 'Edit profile evidence', deleteProfileMatch: 'Remove profile link', relationshipClaim: 'Add sourced relationship', socialScan: 'Scan recent public posts', socialClaim: 'Draft claim from public post', editRelationshipClaim: 'Edit relationship source', deleteRelationshipClaim: 'Remove relationship claim', solarCheck: 'Compare shadow with candidates', deleteSolarCheck: 'Remove shadow check', lookup: 'Public-source lookup', personLookup: 'Search a name', accountCheck: 'Check public usernames', profileImport: 'Import a public profile', entity: 'Add entity', link: 'Add relationship', location: 'Add location candidate', searchClues: 'Review place-name queries' }[kind];
   const accountHandles = [...new Set([...selectedHandles, ...values.account_handle.split(',').map(value => value.trim()).filter(Boolean)])];
   const input = (name, key, props = {}) => <label className="cc-field"><span>{name}</span><input value={values[key]} onChange={event => set(key, event.target.value)} {...props}/></label>;
   const select = (name, key, options) => <label className="cc-field"><span>{name}</span><select required value={values[key]} onChange={event => set(key, event.target.value)}><option value="">Select</option>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
@@ -276,6 +319,7 @@ function FormModal({ kind, target, onClose, onSubmit, onDemo, snapshot, busy, de
     {kind === 'editPhoto' && <>{input('Display name', 'display_name', { required: true, maxLength: 255, autoFocus: true })}<label className="cc-field"><span>Investigator notes</span><textarea value={values.notes} onChange={event => set('notes', event.target.value)} rows={4} maxLength={20000} placeholder="What should reviewers know about this image?"/></label><p className="cc-form-note">The original filename, file contents, and checksum stay intact.</p></>}
     {kind === 'deleteCase' && <p className="cc-form-note">Delete <strong>{target?.title}</strong> and its photos, analysis results, and linked records from this local workspace? This cannot be undone.</p>}
     {kind === 'deletePhoto' && <p className="cc-form-note">Delete <strong>{target?.display_name || target?.original_name}</strong>, its file, visual clues, and location candidates? This cannot be undone.</p>}
+    {kind === 'deleteVideo' && <p className="cc-form-note">Delete the original video <strong>{target?.original_name}</strong>? Sampled frames remain as photo evidence. This cannot be undone.</p>}
     {kind === 'searchClues' && <>
       <p className="cc-form-note">Choose up to five phrases from {target?.display_name || target?.original_name}. Selected text is sent only to the sources checked below. OCR and model text can be wrong.</p>
       {searchCandidates === null ? <p className="cc-form-note">Loading extracted phrases…</p> : searchCandidates.length ? <div className="cc-phrase-options">
@@ -321,30 +365,36 @@ function FormModal({ kind, target, onClose, onSubmit, onDemo, snapshot, busy, de
   </form></div>;
 }
 
-function RecordPanel({ selectedKey, snapshot, token, demo, capabilities, onReview, onRunPhoto, onRunStreet, onClose, onMap, onManage }) {
+function RecordPanel({ selectedKey, snapshot, token, demo, capabilities, onReview, onRunPhoto, onRunStreet, onClose, onMap, onManage, onSelect }) {
   const [mapOpen, setMapOpen] = useState(false);
   if (!selectedKey || !snapshot) return null;
   const [kind, id] = selectedKey.split(':');
-  const record = kind === 'case' ? snapshot.case?.id === id && snapshot.case : kind === 'entity' ? snapshot.entities.find(x => x.id === id) : kind === 'person' ? (snapshot.person_records || []).find(x => x.id === id) : kind === 'match' ? (snapshot.profile_matches || []).find(x => x.id === id) : kind === 'claim' ? (snapshot.relationship_claims || []).find(x => x.id === id) : kind === 'photo' ? snapshot.photos.find(x => x.id === id) : kind === 'clue' ? snapshot.visual_clues.find(x => x.id === id) : kind === 'location' ? snapshot.locations.find(x => x.id === id) : null;
+  const record = kind === 'case' ? snapshot.case?.id === id && snapshot.case : kind === 'entity' ? snapshot.entities.find(x => x.id === id) : kind === 'person' ? (snapshot.person_records || []).find(x => x.id === id) : kind === 'match' ? (snapshot.profile_matches || []).find(x => x.id === id) : kind === 'claim' ? (snapshot.relationship_claims || []).find(x => x.id === id) : kind === 'photo' ? snapshot.photos.find(x => x.id === id) : kind === 'video' ? (snapshot.videos || []).find(x => x.id === id) : kind === 'clue' ? snapshot.visual_clues.find(x => x.id === id) : kind === 'location' ? snapshot.locations.find(x => x.id === id) : null;
   if (!record) return null;
   const matchedPerson = kind === 'match' ? (snapshot.person_records || []).find(item => item.id === record.person_id) : null;
   const matchedProfile = kind === 'match' ? snapshot.entities.find(item => item.id === record.profile_id) : null;
   const claimSource = kind === 'claim' ? (snapshot.person_records || []).find(item => item.id === record.source_person_id) : null;
   const claimTarget = kind === 'claim' ? record.target_person_id ? (snapshot.person_records || []).find(item => item.id === record.target_person_id) : snapshot.entities.find(item => item.id === record.target_entity_id) : null;
-  const title = kind === 'case' ? record.title : kind === 'photo' ? record.display_name || record.original_name : kind === 'person' ? record.display_name : kind === 'match' ? matchedProfile?.label || matchedProfile?.value || 'Public profile' : kind === 'claim' ? `${claimSource?.display_name || 'Person'} · ${record.relation.replaceAll('_', ' ')} · ${claimTarget?.display_name || claimTarget?.label || claimTarget?.value || 'Place'}` : kind === 'entity' ? record.label || record.value : kind === 'clue' ? record.label : record.label || `${record.latitude.toFixed(4)}, ${record.longitude.toFixed(4)}`;
-  const category = kind === 'case' ? 'CASE FILE' : kind === 'photo' ? 'PHOTO EVIDENCE' : kind === 'person' ? 'PERSON RECORD' : kind === 'match' ? 'PERSON–PROFILE DECISION' : kind === 'claim' ? 'SOURCED RELATIONSHIP CLAIM' : kind === 'entity' ? entityText[record.type] || record.type : kind === 'clue' ? clueText[record.kind] || 'Visual clue' : methodText[record.method] || 'Location candidate';
+  const title = kind === 'case' ? record.title : kind === 'photo' ? record.display_name || record.original_name : kind === 'video' ? record.original_name : kind === 'person' ? record.display_name : kind === 'match' ? matchedProfile?.label || matchedProfile?.value || 'Public profile' : kind === 'claim' ? `${claimSource?.display_name || 'Person'} · ${record.relation.replaceAll('_', ' ')} · ${claimTarget?.display_name || claimTarget?.label || claimTarget?.value || 'Place'}` : kind === 'entity' ? record.label || record.value : kind === 'clue' ? record.label : record.label || `${record.latitude.toFixed(4)}, ${record.longitude.toFixed(4)}`;
+  const category = kind === 'case' ? 'CASE FILE' : kind === 'photo' ? 'PHOTO EVIDENCE' : kind === 'video' ? 'VIDEO EVIDENCE' : kind === 'person' ? 'PERSON RECORD' : kind === 'match' ? 'PERSON–PROFILE DECISION' : kind === 'claim' ? 'SOURCED RELATIONSHIP CLAIM' : kind === 'entity' ? entityText[record.type] || record.type : kind === 'clue' ? clueText[record.kind] || 'Visual clue' : methodText[record.method] || 'Location candidate';
   const photo = kind === 'photo' ? record : snapshot.photos.find(item => item.id === record.photo_id);
+  const sourceFrame = kind === 'photo' ? (snapshot.video_frames || []).find(item => item.photo_id === record.id) : null;
+  const sourceVideo = sourceFrame ? (snapshot.videos || []).find(item => item.id === sourceFrame.video_id) : null;
+  const frames = kind === 'video' ? (snapshot.video_frames || []).filter(item => item.video_id === id) : [];
   const latestPlonkRun = kind === 'photo' ? [...snapshot.runs].reverse().find(run => run.subject_id === record.entity_id && run.provider === 'plonk') : null;
   const profileBasis = kind === 'entity' && record.type === 'profile' ? snapshot.observations.find(item => item.entity_id === id && item.data?.match_basis)?.data?.match_basis : null;
   return <div className="cc-record"><div className="cc-record-head"><span>{category}</span><button onClick={onClose} aria-label="Clear selection"><X size={16}/></button></div>
     {kind === 'photo' && <div className="cc-record-image"><PhotoImage photo={record} token={token} demo={demo}/></div>}
+    {kind === 'video' && <div className="cc-record-image cc-record-video"><VideoPlayer video={record} token={token} demo={demo}/></div>}
     <h2>{title}</h2>{record.review_status && <Status value={record.review_status}/>}
     {kind === 'photo' && <div className="cc-manage-actions"><button onClick={() => onManage('editPhoto', record)}><Pencil size={14}/> Edit details</button><button className="danger" onClick={() => onManage('deletePhoto', record)}><Trash2 size={14}/> Delete photo</button></div>}
+    {kind === 'video' && <div className="cc-manage-actions"><button className="danger" onClick={() => onManage('deleteVideo', record)}><Trash2 size={14}/> Delete video</button></div>}
     {kind === 'person' && <div className="cc-manage-actions"><button onClick={() => onManage('relationshipClaim', record)}><GitBranch size={14}/> Add claim</button><button onClick={() => onManage('profileMatch', record)}><Link2 size={14}/> Link profile</button><button onClick={() => onManage('editPersonRecord', record)}><Pencil size={14}/> Edit</button><button className="danger" onClick={() => onManage('deletePersonRecord', record)}><Trash2 size={14}/> Delete</button></div>}
     {kind === 'match' && <div className="cc-manage-actions"><button onClick={() => onManage('editProfileMatch', record)}><Pencil size={14}/> Edit evidence</button><button className="danger" onClick={() => onManage('deleteProfileMatch', record)}><Trash2 size={14}/> Remove link</button></div>}
     {kind === 'claim' && <div className="cc-manage-actions"><button onClick={() => onManage('editRelationshipClaim', record)}><Pencil size={14}/> Edit source</button><button className="danger" onClick={() => onManage('deleteRelationshipClaim', record)}><Trash2 size={14}/> Remove claim</button></div>}
     <div className="cc-record-facts">
       {kind === 'case' && <><div><span>Photos</span><strong>{snapshot.photos.length}</strong></div><div><span>Entities</span><strong>{snapshot.entities.length}</strong></div><div><span>Location candidates</span><strong>{snapshot.locations.length}</strong></div></>}
+      {kind === 'video' && <><div><span>Duration</span><strong>{record.metadata.duration_seconds}s</strong></div><div><span>Resolution</span><strong>{record.metadata.width} × {record.metadata.height}</strong></div><div><span>Video codec</span><strong>{record.metadata.video_codec}</strong></div><div><span>Audio codec</span><strong>{record.metadata.audio_codec || 'No audio track'}</strong></div><div><span>Sampled frames</span><strong>{frames.length}</strong></div></>}
       {kind === 'entity' && <><div><span>Value</span><strong>{record.value}</strong></div><div><span>Observations</span><strong>{snapshot.observations.filter(x => x.entity_id === id).length}</strong></div></>}
       {kind === 'person' && <><div><span>Name</span><strong>{record.display_name}</strong></div><div><span>Profile decisions</span><strong>{(snapshot.profile_matches || []).filter(item => item.person_id === id).length}</strong></div></>}
       {kind === 'match' && <><div><span>Person record</span><strong>{matchedPerson ? `${matchedPerson.display_name} · ${matchedPerson.distinguishing_details}` : 'Missing person'}</strong></div><div><span>Public profile</span><strong>{matchedProfile?.value || 'Missing profile'}</strong></div></>}
@@ -364,6 +414,10 @@ function RecordPanel({ selectedKey, snapshot, token, demo, capabilities, onRevie
     {kind === 'match' && matchedProfile && <a className="cc-text-action" href={matchedProfile.value} target="_blank" rel="noreferrer"><ArrowRight size={15}/> Open public profile</a>}
     {kind === 'case' && <div className="cc-record-evidence"><span>CASE NOTES</span><p>{record.notes || 'No case notes yet.'}</p></div>}
     {kind === 'photo' && <div className="cc-record-evidence"><span>INVESTIGATOR NOTES</span><p>{record.notes || 'No notes yet.'}</p></div>}
+    {kind === 'photo' && <PhotoMetadata photo={record} locations={snapshot.locations}/>}
+    {kind === 'video' && <div className="cc-record-evidence cc-photo-metadata"><span>CONTAINER METADATA</span><div><span>Creation tag</span><strong>{metadataField(record.metadata.format_tags, 'creation_time', 'com.apple.quicktime.creationdate') || metadataField(record.metadata.video_tags, 'creation_time') || 'Not embedded'}</strong></div><div><span>Location tag</span><strong>{metadataField(record.metadata.format_tags, 'location', 'location-eng', 'com.apple.quicktime.location.ISO6709') || metadataField(record.metadata.video_tags, 'location') || 'Not embedded'}</strong></div><p>Container tags can be edited; they do not by themselves prove where or when the video was recorded.</p><details><summary>All stored video metadata</summary><pre>{JSON.stringify(record.metadata, null, 2)}</pre></details></div>}
+    {kind === 'photo' && sourceVideo && <button className="cc-text-action" onClick={() => onSelect(`video:${sourceVideo.id}`)}><Film size={15}/> From {sourceVideo.original_name} at {sourceFrame.offset_seconds.toFixed(2)}s</button>}
+    {kind === 'video' && <div className="cc-video-frames"><div className="cc-section-head"><span>SAMPLED FRAMES</span><b>{frames.length}</b></div><p>Each frame is saved as photo evidence. Open it to run visual clues and location models.</p>{frames.map(frame => { const item = snapshot.photos.find(entry => entry.id === frame.photo_id); return item && <button key={frame.ordinal} onClick={() => onSelect(`photo:${item.id}`)}><span className="cc-video-frame-thumb"><PhotoImage photo={item} token={token} demo={demo}/></span><span><strong>{frame.offset_seconds.toFixed(2)}s</strong><small>Frame {frame.ordinal} · open photo analysis</small></span><ArrowRight size={14}/></button>; })}</div>}
     {kind === 'photo' && <div className="cc-record-evidence"><span>OCR TEXT</span><p>{record.ocr_text || 'No text extracted'}</p></div>}
     {kind === 'clue' && <div className="cc-record-evidence"><span>EVIDENCE</span><p>{jsonSummary(record.evidence) || 'No additional evidence'}</p></div>}
     {kind === 'location' && <div className="cc-record-evidence cc-location-evidence"><span>LOCATION EVIDENCE</span>
@@ -404,11 +458,13 @@ export default function CommandCenter() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
   const uploadRef = useRef(null);
+  const videoUploadRef = useRef(null);
   const rightRef = useRef(null);
   const clock = useUtcClock();
   const notify = useCallback(text => { setToast(text); window.setTimeout(() => setToast(''), 5000); }, []);
   const openAction = (kind, target = null) => { setModalTarget(target); setModal(demo ? 'connect' : kind); };
   const openUpload = () => { if (demo) setModal('connect'); else uploadRef.current?.click(); };
+  const openVideoUpload = () => { if (demo) setModal('connect'); else videoUploadRef.current?.click(); };
   useEffect(() => { if (selectedKey) setRightOpen(true); }, [selectedKey]);
   useEffect(() => {
     if (mode === 'people' && selectedKey && window.matchMedia('(max-width: 850px)').matches) {
@@ -438,7 +494,7 @@ export default function CommandCenter() {
   const visibleLocations = useMemo(() => locations.filter(loc => layers[bucket(loc.method)] !== false), [locations, layers]);
   const selectedLocation = locations.find(loc => loc.id === locationId) || null;
   const selectedPhotoForComparison = selectedKey?.startsWith('photo:') ? snapshot?.photos.find(photo => photo.id === selectedKey.slice(6)) : selectedKey?.startsWith('location:') ? snapshot?.photos.find(photo => photo.id === locations.find(loc => loc.id === selectedKey.slice(9))?.photo_id) : selectedKey?.startsWith('clue:') ? snapshot?.photos.find(photo => photo.id === snapshot.visual_clues.find(clue => clue.id === selectedKey.slice(5))?.photo_id) : snapshot?.photos[0];
-  const counts = { entities: snapshot?.entities.length || 0, photos: snapshot?.photos.length || 0, clues: snapshot?.visual_clues.length || 0, locations: locations.length };
+  const counts = { entities: snapshot?.entities.length || 0, photos: snapshot?.photos.length || 0, videos: snapshot?.videos?.length || 0, clues: snapshot?.visual_clues.length || 0, locations: locations.length };
   const people = (snapshot?.entities || []).filter(item => item.type === 'person');
   const personRecords = snapshot?.person_records || [];
   const profileMatches = snapshot?.profile_matches || [];
@@ -493,7 +549,7 @@ export default function CommandCenter() {
       finally { setBusy(false); }
       return;
     }
-    if (['editCase', 'editPhoto', 'deleteCase', 'deletePhoto', 'editPersonRecord', 'deletePersonRecord', 'editProfileMatch', 'deleteProfileMatch', 'editRelationshipClaim', 'deleteRelationshipClaim', 'deleteSolarCheck'].includes(kind)) {
+    if (['editCase', 'editPhoto', 'deleteCase', 'deletePhoto', 'deleteVideo', 'editPersonRecord', 'deletePersonRecord', 'editProfileMatch', 'deleteProfileMatch', 'editRelationshipClaim', 'deleteRelationshipClaim', 'deleteSolarCheck'].includes(kind)) {
       if (!modalTarget?.id) throw new Error('Select a record first.');
       setBusy(true);
       try {
@@ -511,6 +567,11 @@ export default function CommandCenter() {
           setLocationId(null);
           await load(token, caseId);
           notify('Photo deleted.');
+        } else if (kind === 'deleteVideo') {
+          await api(`/api/videos/${modalTarget.id}`, token, { method: 'DELETE' });
+          setSelectedKey(null);
+          await load(token, caseId);
+          notify('Video deleted. Sampled photos remain in this case.');
         } else if (kind === 'editPersonRecord') {
           await api(`/api/people/${modalTarget.id}`, token, { method: 'PATCH', body: jsonBody({ display_name: values.display_name, distinguishing_details: values.distinguishing_details, notes: values.notes }) });
           await load(token, caseId);
@@ -611,6 +672,22 @@ export default function CommandCenter() {
     } catch (error) { notify(error.message); }
     finally { setBusy(false); }
   };
+  const uploadVideo = async event => {
+    const file = event.target.files?.[0]; event.target.value = '';
+    if (!file) return;
+    if (demo) { setModal('connect'); return; }
+    if (file.size > 100 * 1024 * 1024) { notify('Videos must be 100 MB or smaller.'); return; }
+    const body = new FormData(); body.append('file', file);
+    setBusy(true);
+    try {
+      const video = await api(`/api/cases/${caseId}/videos`, token, { method: 'POST', body });
+      await load(token, caseId);
+      setMode('videos');
+      setSelectedKey(`video:${video.id}`);
+      notify(`${file.name} added with sampled frames. Open a frame for visual and location analysis.`);
+    } catch (error) { notify(error.message); }
+    finally { setBusy(false); }
+  };
   const runPhoto = (action, photoId) => run(() => api(`/api/photos/${photoId}/${action}`, token, { method: 'POST' }), result => action === 'predict' || action === 'predict-geoclip' ? result.status === 'queued' ? 'PLONK analysis is already running.' : result.status === 'empty' ? `${action === 'predict' ? 'PLONK' : 'GeoCLIP'} returned no candidates. Review other evidence.` : `${result.locations.length} unverified ${action === 'predict' ? 'PLONK' : 'GeoCLIP'} candidates saved.` : action === 'inspect' ? 'Visual clues updated.' : action === 'clues/search' ? 'Place names checked.' : 'OCR analysis rerun.');
   const runStreet = location => run(() => api(`/api/photos/${location.photo_id}/street-references`, token, { method: 'POST', body: jsonBody({ location_id: location.id, radius_km: 2 }) }), result => result.status === 'no_imagery' ? 'No Panoramax street images found within 2 km.' : result.status === 'images_unavailable' ? 'Nearby street images were listed, but none could be read.' : `${result.locations.length} unreviewed street-image leads saved from ${result.downloaded_count} comparisons.`);
   const review = (kind, id, status) => {
@@ -645,7 +722,7 @@ export default function CommandCenter() {
       <div className="cc-left-top"><span className="cc-rail-kicker">INVESTIGATION / CASE</span><div className="cc-case-select"><select aria-label="Select case" value={caseId} onChange={event => selectCase(event.target.value)}>{cases.length ? cases.map(item => <option key={item.id} value={item.id}>{item.title}</option>) : <option value="">No cases</option>}</select><ChevronDown size={15}/><button onClick={() => openAction('case')} title="New case" aria-label="New case"><Plus size={16}/></button></div>{caseData && <><p>{caseData.notes || 'A local case linking photos and public sources.'}</p><div className="cc-case-actions"><button onClick={() => openAction('editCase', caseData)}><Pencil size={13}/> Edit case</button><button onClick={() => openAction('deleteCase', caseData)}><Trash2 size={13}/> Delete</button></div></>}</div>
       {mode === 'graph' ? <><div className="cc-rail-section"><div className="cc-section-head"><span>ENTITY EXPLORER</span><b>{graphRecords.length}</b></div><div className="cc-search"><Search size={15}/><input aria-label="Search entities" placeholder="Search name or value" value={search} onChange={event => setSearch(event.target.value)}/></div></div><div className="cc-entity-scroll">{graphRecords.map(item => <button key={item.id} className={selectedKey === `entity:${item.id}` ? 'active' : ''} onClick={() => setSelectedKey(`entity:${item.id}`)}><span className={`cc-entity-dot ${item.type}`}/><span>{item.label || item.value}</span><em>{entityText[item.type] || item.type}</em></button>)}{!graphRecords.length && <p>No matching entities.</p>}</div><div className="cc-left-actions"><button onClick={() => openAction('entity')}><Plus size={15}/> Add entity</button><button onClick={() => openAction('link')}><Link2 size={15}/> Add relationship</button><button className="cc-person-button" onClick={() => openAction('personLookup')}><Users size={15}/> Search a name</button></div></> : <>
         {mode === 'people' ? <div className="cc-rail-section cc-people-sources"><div className="cc-section-head"><span>RECENT PERSON SOURCES</span><Activity size={15}/></div>{personSources.map(([name, label]) => { const run = peopleRuns.get(name); return <div className="cc-people-source" key={name}><span>{label}</span><b className={run?.status || 'not-run'}>{run?.status === 'ok' ? 'Results' : run?.status === 'error' ? 'Error' : run?.status === 'empty' ? 'No match' : 'Not run'}</b></div>; })}<p>Latest status for each source in this case.</p></div> : <div className="cc-rail-section"><div className="cc-section-head"><span>DATA LAYERS</span><Layers3 size={15}/></div><div className="cc-layer-list">{Object.entries(layerNames).map(([key, label]) => <button key={key} className={layers[key] ? 'on' : ''} aria-pressed={layers[key]} onClick={() => setLayers(current => ({ ...current, [key]: !current[key] }))}><span className="cc-layer-icon" style={{ '--layer': layerColors[key] }}><CircleDot size={14}/></span><span>{label}</span><b>{locations.filter(loc => bucket(loc.method) === key).length}</b><i className="cc-switch"/></button>)}</div></div>}
-        <div className="cc-rail-section cc-case-evidence"><div className="cc-section-head"><span>CASE INDEX</span></div><button onClick={() => setMode('photos')}><FileImage size={16}/><span>Photo evidence</span><strong>{counts.photos.toString().padStart(2,'0')}</strong></button><button onClick={() => setMode('photos')}><FileSearch size={16}/><span>Visual clues</span><strong>{counts.clues.toString().padStart(2,'0')}</strong></button><button onClick={() => setMode('people')}><Users size={16}/><span>People</span><strong>{personRecords.length.toString().padStart(2,'0')}</strong></button><button onClick={() => setMode('graph')}><Network size={16}/><span>Entities</span><strong>{counts.entities.toString().padStart(2,'0')}</strong></button></div>
+        <div className="cc-rail-section cc-case-evidence"><div className="cc-section-head"><span>CASE INDEX</span></div><button onClick={() => setMode('photos')}><FileImage size={16}/><span>Photo evidence</span><strong>{counts.photos.toString().padStart(2,'0')}</strong></button><button onClick={() => setMode('videos')}><Film size={16}/><span>Video evidence</span><strong>{counts.videos.toString().padStart(2,'0')}</strong></button><button onClick={() => setMode('photos')}><FileSearch size={16}/><span>Visual clues</span><strong>{counts.clues.toString().padStart(2,'0')}</strong></button><button onClick={() => setMode('people')}><Users size={16}/><span>People</span><strong>{personRecords.length.toString().padStart(2,'0')}</strong></button><button onClick={() => setMode('graph')}><Network size={16}/><span>Entities</span><strong>{counts.entities.toString().padStart(2,'0')}</strong></button></div>
         <div className="cc-rail-section cc-source-list"><div className="cc-section-head"><span>RECENT SOURCE ACTIVITY</span><Activity size={15}/></div>{snapshot?.runs.length ? [...snapshot.runs].reverse().slice(0,3).map(run => <div key={run.id}><i className={run.status}/><span><strong>{run.provider}</strong><small>{stamp(run.started_at)} · {run.status}</small></span></div>) : <p>No analysis runs yet.</p>}</div>
         <div className="cc-left-actions"><button onClick={openUpload}><Upload size={15}/> Add photo</button><button onClick={() => openAction('lookup')}><Search size={15}/> Source lookup</button><button className="cc-person-button" onClick={() => openAction('personLookup')}><Users size={15}/> Search a name</button></div>
       </>}
@@ -660,19 +737,21 @@ export default function CommandCenter() {
         {mode === 'graph' && <div className="cc-network-view"><div className="cc-stage-section-head"><span>RELATIONSHIP GRAPH <em>/{counts.entities + counts.clues + counts.locations + personRecords.length} NODES</em></span><button onClick={() => openAction('link')}><Plus size={14}/> Add relationship</button></div><DeferredView label="Relationship graph"><InvestigationGraph snapshot={snapshot} onSelect={setSelectedKey}/></DeferredView><div className="cc-graph-legend"><span><i className="dashed"/> Belongs to case</span><span><i/> Recorded relationship · derived clue</span><span>DRAG / ZOOM TO EXPLORE</span></div></div>}
         {mode === 'people' && <PeopleView people={people} personRecords={personRecords} profileMatches={profileMatches} relationshipClaims={relationshipClaims} socialSuggestions={socialSuggestions} accountChecks={accountChecks} profilesById={profileById} placesById={placesById} personProfiles={personProfiles} observations={snapshot.observations} onLookup={target => openAction('personLookup', target)} onScan={() => openAction('socialScan')} onReviewSocial={reviewSocial} onSelect={setSelectedKey} onManage={openAction}/>}
         {mode === 'photos' && <div className="cc-content-view"><div className="cc-content-head"><span>PHOTO INTELLIGENCE / {counts.photos} FILES</span><button onClick={openUpload}><ImagePlus size={15}/> Upload photo</button></div><h1>Photos and extracted clues</h1><p>Review GPS, OCR, visual clues, and location candidates for each photo.</p>{snapshot.photos.length ? <div className="cc-photo-grid">{snapshot.photos.map(photo => <button key={photo.id} className={selectedKey === `photo:${photo.id}` ? 'active' : ''} onClick={() => setSelectedKey(`photo:${photo.id}`)}><div className="cc-photo-thumb"><PhotoImage photo={photo} token={token} demo={demo}/></div><span>PHOTO / {photo.id.slice(0,8)}</span><strong>{photo.display_name || photo.original_name}</strong><small>{snapshot.visual_clues.filter(x => x.photo_id === photo.id).length} VISUAL CLUES · {snapshot.locations.filter(x => x.photo_id === photo.id).length} GEO POINTS</small></button>)}</div> : <div className="cc-content-empty"><FileImage size={28}/><strong>No photos yet</strong><button onClick={openUpload}>Add photo <ArrowRight size={15}/></button></div>}<LocationComparison photo={selectedPhotoForComparison} snapshot={snapshot} onSelect={selectLocation}/></div>}
+        {mode === 'videos' && <div className="cc-content-view"><div className="cc-content-head"><span>VIDEO INTELLIGENCE / {counts.videos} FILES</span><button onClick={openVideoUpload}><Film size={15}/> Upload video</button></div><h1>Video evidence</h1><p>Review source metadata and sampled frames. Open a frame to run OCR, visual clues, and location analysis.</p>{counts.videos ? <div className="cc-video-grid">{snapshot.videos.map(video => { const frames = (snapshot.video_frames || []).filter(frame => frame.video_id === video.id); const cover = snapshot.photos.find(photo => photo.id === frames[0]?.photo_id); return <button key={video.id} className={selectedKey === `video:${video.id}` ? 'active' : ''} onClick={() => setSelectedKey(`video:${video.id}`)}><div className="cc-video-cover">{cover ? <PhotoImage photo={cover} token={token} demo={demo}/> : <Film size={32}/>}<span>{video.metadata.duration_seconds}s</span></div><span>VIDEO / {video.id.slice(0,8)}</span><strong>{video.original_name}</strong><small>{frames.length} FRAMES · {video.metadata.width} × {video.metadata.height}</small></button>; })}</div> : <div className="cc-content-empty"><Film size={28}/><strong>No videos yet</strong><p>Upload a local MP4, MOV, or WebM file (up to 100 MB and 5 minutes).</p><button onClick={openVideoUpload}>Add video <ArrowRight size={15}/></button></div>}</div>}
         {mode === 'activity' && <div className="cc-content-view"><div className="cc-content-head"><span>CASE HISTORY / SOURCE LOG</span><button onClick={exportCase}><ArrowDownToLine size={15}/> Case bundle</button></div><h1>Activity and sources</h1><p>Observations and analysis runs appear in recorded order.</p><div className="cc-log-list">{[...snapshot.observations.map(item => ({ ...item, event: 'observation', time: item.captured_at })), ...snapshot.runs.map(item => ({ ...item, event: 'run', time: item.started_at }))].sort((a,b) => String(b.time).localeCompare(String(a.time))).map(item => <div key={item.id} className="cc-log-row"><span className={`cc-log-dot ${item.event}`}/><time>{stamp(item.time)}</time><div><strong>{item.event === 'run' ? item.provider : item.claim}</strong><small>{item.event === 'run' ? item.message : item.source}</small>{item.source_url && <a href={item.source_url} target="_blank" rel="noreferrer">Original source ↗</a>}</div><em>{item.event === 'run' ? item.status : 'OBSERVATION'}</em></div>)}{!snapshot.observations.length && !snapshot.runs.length && <div className="cc-content-empty"><Activity size={28}/><strong>No activity yet</strong></div>}</div></div>}
         {(mode === 'globe' || mode === 'overview') && <div className="cc-map-dock"><button className={mode === 'globe' ? 'active' : ''} onClick={() => setMode('globe')}><Globe2 size={16}/> 3D GLOBE</button><button className={mode === 'overview' ? 'active' : ''} onClick={() => setMode('overview')}><Layers3 size={16}/> OVERVIEW</button><button onClick={() => setMode('graph')}><GitBranch size={16}/> NETWORK</button><div><span>VISIBLE</span><b>{visibleLocations.length}</b><span> / TOTAL</span><b>{locations.length}</b></div></div>}
       </>}
     </main>
 
     <aside ref={rightRef} className={`cc-right ${rightOpen ? '' : 'collapsed'}`}><div className="cc-right-heading"><div><span className="cc-rail-kicker">INTELLIGENCE / CASE</span><h2>{selectedKey ? 'Selected record' : mode === 'people' ? 'Profile review queue' : 'Evidence queue'}</h2></div>{selectedKey && <button onClick={() => { setSelectedKey(null); setLocationId(null); }} aria-label="Clear selection"><X size={17}/></button>}</div>
-      {selectedKey ? <RecordPanel key={selectedKey} selectedKey={selectedKey} snapshot={snapshot} token={token} demo={demo} capabilities={capabilities} onReview={review} onRunPhoto={runPhoto} onRunStreet={runStreet} onManage={openAction} onClose={() => { setSelectedKey(null); setLocationId(null); }} onMap={loc => { setMode('globe'); setLocationId(loc.id); }}/> : mode === 'people' ? <PeopleQueue claims={pendingClaims} matches={pendingMatches} profiles={pendingProfiles} people={personRecords} placesById={placesById} onSelect={setSelectedKey}/> : <div className="cc-right-scroll"><div className="cc-section-head"><span>LOCATION CANDIDATES</span><b>{visibleLocations.length}</b></div>{visibleLocations.length ? visibleLocations.map((loc, index) => <button className="cc-candidate" key={loc.id} onClick={() => selectLocation(loc)}><span className="cc-candidate-no">{String(index + 1).padStart(2,'0')}</span><span><strong>{loc.label || `${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`}</strong><small>{methodText[loc.method] || loc.method}{loc.source_visual_clue_review_status === 'rejected' ? ' · Source clue rejected' : loc.source_visual_clue_review_status === 'missing' ? ' · Source clue missing' : ''}</small></span><Status value={loc.review_status}/><ArrowRight size={14}/></button>) : <p className="cc-rail-empty">No visible location candidates.</p>}<div className="cc-section-head with-margin"><span>VISUAL CLUES</span><b>{counts.clues}</b></div>{snapshot?.visual_clues.length ? snapshot.visual_clues.slice(0,5).map(clue => <button className="cc-clue" key={clue.id} onClick={() => setSelectedKey(`clue:${clue.id}`)}><span><FileSearch size={16}/></span><div><strong>{clue.label}</strong><small>{clueText[clue.kind] || clue.kind} · {stamp(clue.created_at)}</small></div><ArrowRight size={14}/></button>) : <p className="cc-rail-empty">No visual clues extracted.</p>}<div className="cc-right-note"><ShieldCheck size={16}/><p>A candidate coordinate or model score does not confirm the capture site. Compare it with the photo and original sources.</p></div></div>}
+      {selectedKey ? <RecordPanel key={selectedKey} selectedKey={selectedKey} snapshot={snapshot} token={token} demo={demo} capabilities={capabilities} onReview={review} onRunPhoto={runPhoto} onRunStreet={runStreet} onManage={openAction} onSelect={setSelectedKey} onClose={() => { setSelectedKey(null); setLocationId(null); }} onMap={loc => { setMode('globe'); setLocationId(loc.id); }}/> : mode === 'people' ? <PeopleQueue claims={pendingClaims} matches={pendingMatches} profiles={pendingProfiles} people={personRecords} placesById={placesById} onSelect={setSelectedKey}/> : <div className="cc-right-scroll"><div className="cc-section-head"><span>LOCATION CANDIDATES</span><b>{visibleLocations.length}</b></div>{visibleLocations.length ? visibleLocations.map((loc, index) => <button className="cc-candidate" key={loc.id} onClick={() => selectLocation(loc)}><span className="cc-candidate-no">{String(index + 1).padStart(2,'0')}</span><span><strong>{loc.label || `${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`}</strong><small>{methodText[loc.method] || loc.method}{loc.source_visual_clue_review_status === 'rejected' ? ' · Source clue rejected' : loc.source_visual_clue_review_status === 'missing' ? ' · Source clue missing' : ''}</small></span><Status value={loc.review_status}/><ArrowRight size={14}/></button>) : <p className="cc-rail-empty">No visible location candidates.</p>}<div className="cc-section-head with-margin"><span>VISUAL CLUES</span><b>{counts.clues}</b></div>{snapshot?.visual_clues.length ? snapshot.visual_clues.slice(0,5).map(clue => <button className="cc-clue" key={clue.id} onClick={() => setSelectedKey(`clue:${clue.id}`)}><span><FileSearch size={16}/></span><div><strong>{clue.label}</strong><small>{clueText[clue.kind] || clue.kind} · {stamp(clue.created_at)}</small></div><ArrowRight size={14}/></button>) : <p className="cc-rail-empty">No visual clues extracted.</p>}<div className="cc-right-note"><ShieldCheck size={16}/><p>A candidate coordinate or model score does not confirm the capture site. Compare it with the photo and original sources.</p></div></div>}
       <div className="cc-right-actions">{mode === 'people' ? <button onClick={() => openAction('personLookup')}><Users size={15}/> Search a name</button> : <button onClick={() => openAction('location')}><MapPin size={15}/> Add candidate</button>}<button onClick={exportCase}><ArrowDownToLine size={15}/> Export case</button></div>
     </aside>
     <button className="cc-rail-handle right" onClick={() => setRightOpen(value => !value)} aria-label={rightOpen ? 'Collapse right panel' : 'Expand right panel'} title={rightOpen ? 'Collapse evidence panel' : 'Expand evidence panel'}><span>INTEL</span>{rightOpen ? <ArrowRight size={14}/> : <ArrowLeft size={14}/>}</button>
 
-    <div className="cc-statusbar"><span><i/> {demo ? 'ILLUSTRATIVE DATA — READ ONLY' : 'LOCAL CASE DATA'}</span><span>EXIF · OCR · VISUAL · PLONK</span><span>PHOTO PIXELS STAY LOCAL · LOCATION SEARCH SENDS PHRASES ON REQUEST</span></div>
+    <div className="cc-statusbar"><span><i/> {demo ? 'ILLUSTRATIVE DATA — READ ONLY' : 'LOCAL CASE DATA'}</span><span>EXIF · OCR · VISUAL · PLONK</span><span>MEDIA FILES STAY LOCAL · LOCATION SEARCH SENDS PHRASES ON REQUEST</span></div>
     <input ref={uploadRef} type="file" accept="image/jpeg,image/png,image/webp,image/tiff" hidden onChange={upload}/>
+    <input ref={videoUploadRef} type="file" accept="video/mp4,video/quicktime,video/webm,.mov" hidden onChange={uploadVideo}/>
     {modal && <FormModal key={`${modal}:${modalTarget?.id || ''}`} kind={modal} target={modalTarget} onClose={() => { setModal(null); setModalTarget(null); }} onSubmit={submit} onDemo={backToDemo} snapshot={snapshot} busy={busy} demo={demo} token={token} capabilities={capabilities}/>}
     {busy && <div className="cc-busy"><LoaderCircle size={15} className="cc-spin"/> Processing</div>}
     {toast && <div className="cc-toast" role="status"><Info size={16}/><span>{toast}</span><button onClick={() => setToast('')} aria-label="Dismiss notification"><X size={15}/></button></div>}

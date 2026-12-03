@@ -10,6 +10,7 @@ from typing import Any
 from .atomic import atomic_text
 from .backups import backup_workspace, restore_workspace
 from .photos import MAX_PHOTO_BYTES
+from .videos import MAX_VIDEO_BYTES
 from .providers import PROVIDERS
 from .service import Pinboard
 
@@ -174,6 +175,15 @@ def parser() -> argparse.ArgumentParser:
     delete = photo.add_parser("delete")
     delete.add_argument("photo_id")
 
+    video = commands.add_parser("video", help="Import and inspect a video").add_subparsers(dest="action", required=True)
+    add = video.add_parser("add")
+    add.add_argument("case_id")
+    add.add_argument("path", type=Path)
+    show = video.add_parser("show")
+    show.add_argument("video_id")
+    delete = video.add_parser("delete")
+    delete.add_argument("video_id")
+
     location = commands.add_parser("location", help="Add or review a photo location")
     location = location.add_subparsers(dest="action", required=True)
     add = location.add_parser("add")
@@ -207,11 +217,11 @@ def parser() -> argparse.ArgumentParser:
     review.add_argument("clue_id")
     review.add_argument("status", choices=["unreviewed", "confirmed", "rejected"])
 
-    export = commands.add_parser("export", help="Export a case as JSON or ZIP with photos")
+    export = commands.add_parser("export", help="Export a case as JSON or ZIP with media")
     export.add_argument("case_id")
     export.add_argument("destination", type=Path)
 
-    backup = commands.add_parser("backup", help="Back up the full local workspace with SQLite and photos")
+    backup = commands.add_parser("backup", help="Back up the full local workspace with SQLite and media")
     backup.add_argument("destination", type=Path)
     restore = commands.add_parser("restore", help="Restore a verified backup into a new data directory")
     restore.add_argument("archive", type=Path)
@@ -352,6 +362,18 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 board.delete_photo(args.photo_id)
                 result = {"ok": True}
+        elif args.command == "video":
+            if args.action == "add":
+                if args.path.stat().st_size > MAX_VIDEO_BYTES:
+                    raise ValueError(f"Video exceeds {MAX_VIDEO_BYTES // (1024 * 1024)} MB limit")
+                result = board.add_video(args.case_id, args.path.name, args.path.read_bytes())
+            elif args.action == "show":
+                result = board.store.get_video(args.video_id)
+                if result is None:
+                    raise KeyError("Video not found")
+            else:
+                board.delete_video(args.video_id)
+                result = {"ok": True, "sampled_frames_retained": True}
         elif args.command == "location":
             if args.action == "add":
                 result = board.store.add_location(args.photo_id, args.latitude, args.longitude,

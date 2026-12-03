@@ -20,7 +20,7 @@ from .solar import capture_instant, compare_shadow
 
 
 MAX_CASE_NOTES = 20000
-DB_SCHEMA_VERSION = 1
+DB_SCHEMA_VERSION = 2
 
 
 def now() -> str:
@@ -113,6 +113,20 @@ class Store:
                     ocr_text TEXT NOT NULL DEFAULT '', ocr_status TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL, UNIQUE(case_id, sha256)
                 );
+                CREATE TABLE IF NOT EXISTS videos (
+                    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+                    entity_id TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+                    original_name TEXT NOT NULL, stored_name TEXT NOT NULL, mime TEXT NOT NULL,
+                    size INTEGER NOT NULL, sha256 TEXT NOT NULL, metadata TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL, UNIQUE(case_id, sha256)
+                );
+                CREATE TABLE IF NOT EXISTS video_frames (
+                    video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+                    photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+                    ordinal INTEGER NOT NULL, offset_seconds REAL NOT NULL,
+                    PRIMARY KEY(video_id, ordinal)
+                );
+                CREATE INDEX IF NOT EXISTS video_frames_photo ON video_frames(photo_id);
                 CREATE TABLE IF NOT EXISTS locations (
                     id TEXT PRIMARY KEY, photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
                     latitude REAL NOT NULL, longitude REAL NOT NULL, label TEXT NOT NULL DEFAULT '',
@@ -277,6 +291,7 @@ class Store:
         self.require_case(case_id)
         with self.transaction() as db:
             names = [row[0] for row in db.execute("SELECT stored_name FROM photos WHERE case_id=?", (case_id,))]
+            names.extend(row[0] for row in db.execute("SELECT stored_name FROM videos WHERE case_id=?", (case_id,)))
             db.execute("DELETE FROM cases WHERE id=?", (case_id,))
         return names
 
@@ -320,8 +335,8 @@ class Store:
         entity = self.get_entity(entity_id)
         if not entity:
             raise KeyError("Entity not found")
-        if entity["type"] == "photo":
-            raise ValueError("Delete the photo using the photo endpoint")
+        if entity["type"] in {"photo", "video"}:
+            raise ValueError(f"Delete the {entity['type']} using its media endpoint")
         with self.transaction() as db:
             db.execute("DELETE FROM entities WHERE id=?", (entity_id,))
         self.touch(entity["case_id"])
@@ -777,6 +792,42 @@ class Store:
         self.touch(case_id)
         return decode(row, "metadata")  # type: ignore[return-value]
 
+    def add_video(self, case_id: str, entity_id: str, original_name: str, stored_name: str,
+                  mime: str, size: int, sha256: str, metadata: dict[str, Any]) -> dict[str, Any]:
+        video_id = new_id()
+        with self.transaction() as db:
+            db.execute("INSERT INTO videos VALUES (?,?,?,?,?,?,?,?,?,?)",
+                       (video_id, case_id, entity_id, original_name, stored_name, mime,
+                        size, sha256, json.dumps(metadata, ensure_ascii=False), now()))
+            row = db.execute("SELECT * FROM videos WHERE id=?", (video_id,)).fetchone()
+        self.touch(case_id)
+        return decode(row, "metadata")  # type: ignore[return-value]
+
+    def find_video(self, case_id: str, sha256: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM videos WHERE case_id=? AND sha256=?", (case_id, sha256)).fetchone()
+        return decode(row, "metadata")
+
+    def get_video(self, video_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM videos WHERE id=?", (video_id,)).fetchone()
+        return decode(row, "metadata")
+
+    def add_video_frame(self, video_id: str, photo_id: str, ordinal: int,
+                        offset_seconds: float) -> None:
+        with self.transaction() as db:
+            db.execute("INSERT INTO video_frames VALUES (?,?,?,?)",
+                       (video_id, photo_id, ordinal, offset_seconds))
+
+    def delete_video(self, video_id: str) -> str:
+        video = self.get_video(video_id)
+        if not video:
+            raise KeyError("Video not found")
+        with self.transaction() as db:
+            db.execute("DELETE FROM entities WHERE id=?", (video["entity_id"],))
+        self.touch(video["case_id"])
+        return video["stored_name"]
+
     def find_photo(self, case_id: str, sha256: str) -> dict[str, Any] | None:
         with self.lock:
             row = self.conn.execute("SELECT * FROM photos WHERE case_id=? AND sha256=?", (case_id, sha256)).fetchone()
@@ -950,6 +1001,9 @@ class Store:
             "observations": ("SELECT * FROM observations WHERE case_id=? ORDER BY captured_at, id", (case_id,), ("data",)),
             "links": ("SELECT * FROM links WHERE case_id=? ORDER BY created_at, id", (case_id,), ()),
             "photos": ("SELECT * FROM photos WHERE case_id=? ORDER BY created_at, id", (case_id,), ("metadata",)),
+            "videos": ("SELECT * FROM videos WHERE case_id=? ORDER BY created_at, id", (case_id,), ("metadata",)),
+            "video_frames": ("SELECT vf.* FROM video_frames vf JOIN videos v ON v.id=vf.video_id "
+                             "WHERE v.case_id=? ORDER BY v.created_at, vf.ordinal", (case_id,), ()),
             "runs": ("SELECT * FROM runs WHERE case_id=? ORDER BY started_at, id", (case_id,), ()),
             "account_checks": ("SELECT * FROM account_checks WHERE case_id=? ORDER BY checked_at, id", (case_id,), ()),
             "person_records": ("SELECT * FROM person_records WHERE case_id=? ORDER BY created_at, id", (case_id,), ()),

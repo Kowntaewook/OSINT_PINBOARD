@@ -5,7 +5,7 @@ import re
 import unicodedata
 from urllib.parse import urlsplit
 
-KINDS = {"domain", "ip", "email", "username", "person", "profile", "photo", "place", "text", "other"}
+KINDS = {"domain", "ip", "email", "username", "person", "profile", "photo", "video", "place", "text", "other"}
 USERNAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,252}$")
 EMAIL = re.compile(r"^[^\s@]+@[^\s@]+$")
 

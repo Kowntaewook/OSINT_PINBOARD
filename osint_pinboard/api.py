@@ -18,6 +18,7 @@ from . import __version__
 from .photos import MAX_PHOTO_BYTES
 from .providers import PROVIDERS
 from .service import Pinboard
+from .videos import MAX_VIDEO_BYTES
 
 
 class CaseIn(BaseModel):
@@ -336,6 +337,32 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         data = await file.read(MAX_PHOTO_BYTES + 1)
         await file.close()
         return board.add_photo(case_id, file.filename or "photo", data)
+
+    @app.post("/api/cases/{case_id}/videos", dependencies=protected, status_code=201)
+    async def add_video(case_id: str, file: UploadFile = File(...)):
+        data = await file.read(MAX_VIDEO_BYTES + 1)
+        await file.close()
+        return board.add_video(case_id, file.filename or "video", data)
+
+    @app.get("/api/videos/{video_id}", dependencies=protected)
+    def get_video(video_id: str):
+        video = board.store.get_video(video_id)
+        if not video:
+            raise KeyError("Video not found")
+        return video
+
+    @app.get("/api/videos/{video_id}/file", dependencies=protected)
+    def video_file(video_id: str):
+        video = board.store.get_video(video_id)
+        if not video:
+            raise KeyError("Video not found")
+        return FileResponse(board.video_path(video_id), media_type=video["mime"],
+                            filename=video["original_name"])
+
+    @app.delete("/api/videos/{video_id}", dependencies=protected)
+    def delete_video(video_id: str):
+        board.delete_video(video_id)
+        return {"ok": True, "sampled_frames_retained": True}
 
     @app.get("/api/photos/{photo_id}", dependencies=protected)
     def get_photo(photo_id: str):

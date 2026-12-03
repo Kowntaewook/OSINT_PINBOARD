@@ -1,0 +1,37 @@
+name: Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  package-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Python package and tests
+        run: python -m pip install '.[test]'
+      - name: Run offline unit tests
+        run: python -m pytest -q
+      - name: Build browser UI
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Build wheel
+        run: python -m pip wheel . --no-deps --no-build-isolation --wheel-dir dist
+      - name: Smoke test installed wheel and bundled UI
+        run: |
+          python -m pip install --force-reinstall --no-deps dist/osint_pinboard-*.whl
+          cd /tmp
+          python -c "from importlib.resources import files; from osint_pinboard.api import create_app; assert (files('osint_pinboard') / 'web/index.html').is_file(); assert create_app('/tmp/pinboard-ci-smoke')"
+          pinboard --data-dir /tmp/pinboard-ci-smoke capabilities

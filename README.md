@@ -6,6 +6,10 @@
 
 실제 모델 검증에서 새 자연·야간·실내 사진 6장의 GeoCLIP 1순위 후보는 모두 촬영 좌표에서 25 km 이상 떨어졌습니다. 앞선 건물 중심 10장 결과만으로 일반적인 위치 정확도를 기대하지 마세요. 표본과 한계는 [모델 검증 기록](docs/model-validation.md)에 있습니다.
 
+별도로 사전 고정한 공개 거리 사진 120장에서는 GeoCLIP 1순위가 25 km 이내인 경우가 **0/120장**이었습니다. 상위 5개도 각 60장 분할에서 2장씩만 25 km 이내였습니다. [평가 규약](docs/street-benchmark-protocol.md)과 [최종 결과](docs/street-final-report.md)를 확인하세요. 모델 좌표는 조사할 후보이며 촬영지 확정이 아닙니다.
+
+앱과 동일한 사진 해시 기반 난수 시드로 고정한 새 공개 거리 사진 60장에서는 선택형 PLONK 연구 모델이 25 km 이내 1순위 **11/60장**, 상위 5개 중 **21/60장**이었습니다. 같은 사진의 GeoCLIP은 각각 **1/60장**, **3/60장**이었습니다. 그래도 사전 제품 기준인 70%/85%에는 크게 못 미칩니다. [모델 개선 평가](docs/street-model-improvement-report.md)에 고정된 표본, 원시 결과와 한계를 기록했습니다. 후보는 항상 사람의 검토가 필요합니다.
+
 ## 설치
 
 Python 3.11 이상이 필요합니다.
@@ -24,6 +28,22 @@ Windows에서는 가상 환경 활성화에 `.venv\Scripts\activate`를 사용�
 - **ExifTool**: GPS 등 메타데이터 추출을 보강합니다. 설치되지 않아도 Pillow가 지원하는 EXIF를 읽습니다.
 - **Tesseract OCR**: 사진 속 텍스트를 추출합니다. 한국어 인식에는 `kor` 언어 데이터를 별도 설치하세요. 기본 설정은 설치된 `kor`, `eng` 중 사용 가능한 언어를 선택합니다. `OSINT_PINBOARD_OCR_LANG=eng`로 변경할 수 있습니다.
 - **GeoCLIP**: `python -m pip install '.[geo]'`로 설치합니다. 이 저장소에 모델 가중치는 포함되지 않습니다. 최초 추론 시 CLIP 모델 파일을 내려받으므로 인터넷 연결과 수 GB의 여유 공간, 메모리가 필요합니다. 설치 여부는 `pinboard capabilities`에 표시됩니다. 별도 Python 환경에서 실행하려면 그 환경에 OSINT Pinboard와 GeoCLIP을 설치하고 `OSINT_PINBOARD_GEOCLIP_PYTHON`에 해당 Python 경로를 지정하세요.
+- **PLONK 연구 모드**: 기본 설치와 실행에는 포함되지 않습니다. `PLONK_OSV_5M`의 실제 이미지 인코더인 [StreetCLIP 가중치는 CC BY-NC 4.0](https://huggingface.co/geolocal/StreetCLIP)이므로 사용 조건을 확인하고 비상업적 연구에만 명시적으로 켜세요. 아래 예시는 별도 Python 환경에 앱과 `diff-plonk==0.4`를 설치하고, 정확히 고정된 두 모델 리비전을 캐시에 내려받는 방법입니다. 가중치는 앱 또는 배포 파일에 포함되지 않으며 추론 중 자동 다운로드되지 않습니다. 수 GB의 디스크 공간과 CPU 추론 시간이 필요합니다.
+
+  ```bash
+  python3.12 -m venv .venv-plonk
+  .venv-plonk/bin/python -m pip install . 'diff-plonk==0.4'
+  .venv-plonk/bin/python - <<'PY'
+  from huggingface_hub import snapshot_download
+  snapshot_download('nicolas-dufour/PLONK_OSV_5M', revision='e23229f4dd91d52560e8827f5bb2c68257fa162f')
+  snapshot_download('geolocal/StreetCLIP', revision='e3561ba2ad9bf14c9efd6b0092607b8497efbfea')
+  PY
+  export OSINT_PINBOARD_PLONK_PYTHON="$PWD/.venv-plonk/bin/python"
+  pinboard capabilities
+  pinboard photo predict-plonk PHOTO_ID
+  ```
+
+  웹에서 사용하려면 같은 환경 변수를 설정한 셸에서 서버를 시작하세요. `plonk_research` 기능 표시가 켜져 있어도 모델 파일이 캐시에 없으면 추론은 오류를 기록합니다. 결과는 확률이 아닌 표본 밀도로 정렬한 미검토 후보입니다.
 - **Florence-2 시각 단서 분석**: `python -m pip install '.[vision]'`으로 설치합니다. 처음 `photo inspect`를 실행할 때 모델 가중치를 내려받으며 사진은 로컬에서 처리합니다. 설치 여부는 `pinboard capabilities`의 `vision`에 표시됩니다. 별도 Python 환경에서 실행하려면 그 환경에 OSINT Pinboard와 `.[vision]`을 설치하고 `OSINT_PINBOARD_VISION_PYTHON`에 해당 Python 경로를 지정하세요.
 
 ## CLI 빠른 시작
@@ -41,6 +61,8 @@ pinboard visual review VISUAL_CLUE_ID confirmed
 pinboard location add PHOTO_ID 37.5665 126.9780 --label "지도 대조 후보" --evidence "간판과 건물 외형을 수동 비교"
 pinboard location review LOCATION_ID confirmed
 pinboard export CASE_ID ./case-bundle.zip
+pinboard backup ./workspace-backup.zip
+pinboard restore ./workspace-backup.zip ./restored-data
 ```
 
 각 명령은 JSON을 출력합니다. `CASE_ID`, `PHOTO_ID`, `LOCATION_ID`, `VISUAL_CLUE_ID`는 이전 명령의 결과에서 얻습니다. `photo predict`에는 GeoCLIP, `photo inspect`에는 Florence-2 설치가 필요합니다. 사진에 GPS가 있으면 `photo add` 과정에서 `exif` 위치 후보가 자동으로 생깁니다. `photo inspect`는 로컬 모델로 장면 설명, 건물·표지 영역, 글자 영역을 추출하여 각각 미검토 단서로 저장합니다. 영역 좌표는 EXIF 회전을 적용한 이미지의 픽셀 좌표입니다. 같은 결과를 다시 분석해도 검토 상태를 유지합니다. `photo clues`는 별도 실행 시에만 기존 OCR, 시각 단서의 글자, 모델이 제안한 건물·랜드마크 이름을 Wikipedia API에 보내며, 문서 제목과 문구가 비슷하고 문서에 좌표가 있을 때 후보로 저장합니다. 시각 모델에서 온 이름은 위치 후보의 `visual_wikipedia` 방법과 `visual_clue_id` 근거로 구별됩니다. 아직 검토하지 않은 문서 위치 후보에는 GeoCLIP 후보와의 거리를 두 작업의 실행 순서와 관계없이 기록하며 재예측 시 갱신합니다. 검토 완료 후보에 대한 재예측은 기존 근거를 바꾸지 않습니다. OCR 설치나 언어 데이터 추가 후에는 `photo analyze`로 같은 사진을 다시 분석할 수 있으며 기존 위치 후보와 검토 기록은 유지됩니다. Wikipedia 문서 좌표는 랜드마크의 위치일 수 있으므로 촬영 지점과 혼동하지 마세요. 단서가 부족하면 후보가 없거나 틀릴 수 있으므로 `location review`와 `visual review`로 사람이 판단을 기록하세요.
@@ -164,6 +186,8 @@ pinboard token
 
 CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `manifest.json`과 원본 사진이 들어 있습니다. JSON만 필요하면 `pinboard export CASE_ID ./case.json`을 사용하세요. 현재 내보내기 형식은 `schema_version: 5`이며 `visual_clues`, `person_records`, `profile_matches`, `relationship_claims`, `social_suggestions`, `solar_checks`, 파생된 `location_comparisons`를 포함합니다. `solar_checks.annotation`에는 사용자가 표시한 사진 점이 들어갈 수 있습니다. 새 검증 기록은 생성 시점의 후보별 계산 결과를 보존하므로 이후 후보를 추가했다면 검증을 다시 실행하세요.
 
+사건 ZIP/JSON은 공유·검토용 증거 내보내기입니다. 전체 작업 공간을 복구하려면 `pinboard --data-dir ./data backup ./workspace-backup.zip`을 사용하세요. SQLite의 일관된 스냅샷과 참조 중인 원본 사진을 해시와 함께 묶고 완성 파일만 목적지에 교체합니다. `pinboard restore ./workspace-backup.zip ./restored-data`는 ZIP·해시·DB를 확인한 다음 **존재하지 않는 새 디렉터리**에만 복원하며 새 API 토큰을 생성합니다. 복원된 폴더로 서버를 실행하려면 `pinboard --data-dir ./restored-data serve`를 사용하세요. 10 GB를 넘는 백업은 생성하지 않으며, 실행 중 파일 삭제가 백업과 충돌하면 백업이 실패할 수 있으므로 그 경우 다시 시도하세요. 기존 작업 공간을 덮어쓰지 않습니다.
+
 ## 저장과 해석
 
 - 사건, 엔터티, 관찰, 관계, 사진, 위치 후보, 조회 실행 기록을 SQLite에 저장합니다. 관찰마다 출처 URL과 수집 시간을 남깁니다.
@@ -181,4 +205,4 @@ python -m pip install '.[test]'
 python -m pytest -q
 ```
 
-테스트는 외부 조회와 시각 모델을 모의 처리하며 사건 관리, 동명이인별 프로필 판정, 근거 저장, 사진 업로드, 위치 후보, 시각 단서, ZIP 내보내기, CLI를 확인합니다. ExifTool이 있을 때는 실제 GPS EXIF 추출도 검사합니다. GeoCLIP과 Florence-2는 선택 의존성이며 기본 테스트에는 무거운 모델 실행을 넣지 않았습니다. 설치 환경에서 수행한 실제 모델 추론, 기존 10장과 새 장면 유형 6장의 분리 평가 및 재현 절차는 [모델 검증 기록](docs/model-validation.md)에 있습니다.
+테스트는 외부 조회와 시각 모델을 모의 처리하며 사건 관리, 동명이인별 프로필 판정, 근거 저장, 사진 업로드, 위치 후보, 시각 단서, 원자적 사건 내보내기, 전체 백업·복원을 확인합니다. ExifTool이 있을 때는 실제 GPS EXIF 추출도 검사합니다. GeoCLIP과 Florence-2는 선택 의존성이며 기본 테스트에는 무거운 모델 실행을 넣지 않았습니다. GitHub Actions에서는 테스트, 프론트 빌드, wheel에 포함된 UI 실행을 확인합니다. 설치 환경에서 수행한 실제 모델 추론, 기존 10장과 새 장면 유형 6장의 분리 평가 및 재현 절차는 [모델 검증 기록](docs/model-validation.md)에 있습니다.

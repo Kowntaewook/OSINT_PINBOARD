@@ -30,7 +30,7 @@ def test_comparison_orders_distinct_signals_without_changing_reviews():
     assert rows["gps"]["review_order"] == 1
     assert rows["gps"]["gps_distance_km"] is None
     assert rows["model-a"]["model_distance_km"] is None
-    assert rows["gps"]["source_types"] == ["EXIF GPS", "directional shadow check", "near GeoCLIP alternative"]
+    assert rows["gps"]["source_types"] == ["EXIF GPS", "directional shadow check", "near model alternative"]
     assert "Visual clue source rejected" in rows["wiki"]["source_concerns"]
     assert rows["wiki"]["solar_result"]["status"] == "outside_tolerance"
     assert rows["far"]["gps_distance_km"] > 25
@@ -80,3 +80,18 @@ def test_empty_latest_model_run_abstains_despite_historic_candidates():
     result = compare_photo_locations(snapshot)[0]
     assert result["latest_model_status"] == "empty"
     assert result["candidates"][0]["source_types"] == []
+
+
+def test_plonk_and_geoclip_share_one_model_proximity_signal():
+    snapshot = {"photos": [{"id": "p", "entity_id": "entity"}], "locations": [
+        {"id": "g", "photo_id": "p", "method": "geoclip", "latitude": 50, "longitude": 20,
+         "score": .2, "evidence": {}},
+        {"id": "p1", "photo_id": "p", "method": "plonk", "latitude": 50.001, "longitude": 20,
+         "score": None, "evidence": {}},
+        {"id": "manual", "photo_id": "p", "method": "manual", "latitude": 50.0005,
+         "longitude": 20, "score": None, "evidence": {}},
+    ], "runs": []}
+    rows = {row["location_id"]: row for row in compare_photo_locations(snapshot)[0]["candidates"]}
+    assert rows["g"]["source_types"] == ["GeoCLIP"]
+    assert rows["p1"]["source_types"] == ["PLONK"]
+    assert rows["manual"]["source_types"] == ["near model alternative"]

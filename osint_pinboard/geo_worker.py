@@ -6,7 +6,26 @@ import json
 import math
 import sys
 from contextlib import redirect_stdout
+from contextlib import contextmanager
 from importlib.metadata import version
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from PIL import Image, ImageOps
+
+
+@contextmanager
+def oriented_input(path: str):
+    """Give GeoCLIP the same upright pixels shown in the photo preview."""
+    with Image.open(path) as image:
+        orientation = image.getexif().get(274)
+        if orientation in (None, 1):
+            yield path
+            return
+        with TemporaryDirectory(prefix="pinboard-geoclip-") as temporary:
+            output = Path(temporary) / "upright.jpg"
+            ImageOps.exif_transpose(image).convert("RGB").save(output, format="JPEG", quality=92, exif=b"")
+            yield str(output)
 
 
 def unique_candidates(points, scores, limit: int = 5) -> list[dict[str, float]]:
@@ -37,7 +56,8 @@ def main() -> int:
             from geoclip import GeoCLIP  # type: ignore[import-not-found]
 
             model = GeoCLIP()
-            points, scores = model.predict(sys.argv[1], top_k=min(100, len(model.gps_gallery)))
+            with oriented_input(sys.argv[1]) as image_path:
+                points, scores = model.predict(image_path, top_k=min(100, len(model.gps_gallery)))
         candidates = unique_candidates(points, scores)
         print(json.dumps({"candidates": candidates, "model_version": version("geoclip")}))
         return 0

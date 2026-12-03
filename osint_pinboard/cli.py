@@ -4,8 +4,11 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from zipfile import BadZipFile
 from typing import Any
 
+from .atomic import atomic_text
+from .backups import backup_workspace, restore_workspace
 from .photos import MAX_PHOTO_BYTES
 from .providers import PROVIDERS
 from .service import Pinboard
@@ -137,6 +140,8 @@ def parser() -> argparse.ArgumentParser:
     show.add_argument("photo_id")
     predict = photo.add_parser("predict")
     predict.add_argument("photo_id")
+    predict_plonk = photo.add_parser("predict-plonk", help="Run optional noncommercial PLONK research model")
+    predict_plonk.add_argument("photo_id")
     analyze = photo.add_parser("analyze", help="Rerun metadata and OCR without deleting evidence")
     analyze.add_argument("photo_id")
     inspect = photo.add_parser("inspect", help="Detect text, signs and building details with Florence-2")
@@ -183,6 +188,12 @@ def parser() -> argparse.ArgumentParser:
     export.add_argument("case_id")
     export.add_argument("destination", type=Path)
 
+    backup = commands.add_parser("backup", help="Back up the full local workspace with SQLite and photos")
+    backup.add_argument("destination", type=Path)
+    restore = commands.add_parser("restore", help="Restore a verified backup into a new data directory")
+    restore.add_argument("archive", type=Path)
+    restore.add_argument("target", type=Path)
+
     serve = commands.add_parser("serve", help="Start the loopback REST API")
     serve.add_argument("--port", type=int, default=8787)
     return p
@@ -194,8 +205,16 @@ def _print(value: Any) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    board = Pinboard(args.data_dir)
+    if args.command == "restore":
+        try:
+            _print({"path": str(restore_workspace(args.archive, args.target))})
+            return 0
+        except (ValueError, KeyError, OSError, RuntimeError, BadZipFile) as exc:
+            print(f"pinboard: {str(exc).strip(chr(39))}", file=sys.stderr)
+            return 1
+    board = None
     try:
+        board = Pinboard(args.data_dir)
         if args.command == "capabilities":
             result = board.capabilities()
         elif args.command == "sources":
@@ -287,6 +306,8 @@ def main(argv: list[str] | None = None) -> int:
                     raise KeyError("Photo not found")
             elif args.action == "predict":
                 result = board.predict_photo(args.photo_id)
+            elif args.action == "predict-plonk":
+                result = board.predict_plonk_photo(args.photo_id)
             elif args.action == "analyze":
                 result = board.reanalyze_photo(args.photo_id)
             elif args.action == "inspect":
@@ -315,11 +336,13 @@ def main(argv: list[str] | None = None) -> int:
             result = board.store.set_visual_clue_review(args.clue_id, args.status)
         elif args.command == "export":
             if args.destination.suffix.lower() == ".json":
-                args.destination.parent.mkdir(parents=True, exist_ok=True)
-                args.destination.write_text(json.dumps(board.snapshot(args.case_id), ensure_ascii=False,
-                                                       indent=2), encoding="utf-8")
+                atomic_text(args.destination, json.dumps(board.snapshot(args.case_id), ensure_ascii=False,
+                                                         indent=2))
             else:
                 board.export_bundle(args.case_id, args.destination)
+            result = {"path": str(args.destination.resolve())}
+        elif args.command == "backup":
+            backup_workspace(board.store, args.destination)
             result = {"path": str(args.destination.resolve())}
         elif args.command == "serve":
             if not 1 <= args.port <= 65535:
@@ -338,7 +361,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"pinboard: {str(exc).strip(chr(39))}", file=sys.stderr)
         return 1
     finally:
-        if args.command != "serve":
+        if board is not None and args.command != "serve":
             board.close()
 
 

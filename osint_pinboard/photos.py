@@ -181,6 +181,21 @@ def geoclip_available() -> bool:
     return importlib.util.find_spec("geoclip") is not None
 
 
+def plonk_available() -> bool:
+    """Research mode requires an explicit interpreter, not implicit model downloads."""
+    python = os.environ.get("OSINT_PINBOARD_PLONK_PYTHON")
+    if not python:
+        return False
+    try:
+        result = subprocess.run(
+            [python, "-c", "import importlib.util, sys; sys.exit(0 if "
+             "all(importlib.util.find_spec(name) for name in ('plonk', 'osint_pinboard')) "
+             "else 1)"], capture_output=True, timeout=10, check=False)
+        return result.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def predict_locations(path: Path) -> list[dict[str, float]]:
     """Run optional GeoCLIP in a child process so model failure cannot crash the API."""
     python = os.environ.get("OSINT_PINBOARD_GEOCLIP_PYTHON", sys.executable)
@@ -206,3 +221,27 @@ def predict_locations(path: Path) -> list[dict[str, float]]:
             if isinstance(candidate, dict):
                 candidate["model_version"] = model_version
     return candidates
+
+
+def predict_plonk_locations(path: Path, seed: int) -> dict[str, Any]:
+    python = os.environ.get("OSINT_PINBOARD_PLONK_PYTHON")
+    if not python:
+        raise RuntimeError("PLONK research mode is not configured")
+    try:
+        result = subprocess.run([python, "-m", "osint_pinboard.plonk_worker", str(path), str(seed)],
+                                capture_output=True, text=True, timeout=240, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("PLONK timed out after 240 seconds") from exc
+    except OSError as exc:
+        raise RuntimeError(f"PLONK research Python could not start: {exc}") from exc
+    if result.returncode != 0:
+        raise RuntimeError((result.stderr or result.stdout).strip()[-600:] or "PLONK failed")
+    try:
+        data = json.loads(result.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise RuntimeError("PLONK returned invalid JSON") from exc
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    if not isinstance(data.get("candidates"), list) or not isinstance(data.get("samples"), list):
+        raise RuntimeError("PLONK returned invalid candidates")
+    return data

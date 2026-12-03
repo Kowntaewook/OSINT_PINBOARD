@@ -335,6 +335,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def predict(photo_id: str):
         return board.predict_photo(photo_id)
 
+    @app.post("/api/photos/{photo_id}/predict-plonk", dependencies=protected)
+    def predict_plonk(photo_id: str):
+        return board.predict_plonk_photo(photo_id)
+
     @app.post("/api/photos/{photo_id}/analyze", dependencies=protected)
     def reanalyze(photo_id: str):
         return board.reanalyze_photo(photo_id)

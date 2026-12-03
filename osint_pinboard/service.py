@@ -12,10 +12,13 @@ from typing import Any
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from . import __version__
+from .atomic import atomic_file
 from .clues import distance_km, ocr_phrases, search_wikipedia_places
 from .db import Store, now
-from .photos import MAX_PHOTO_BYTES, analyze_photo, geoclip_available, image_type, predict_locations, validate_photo
+from .photos import (MAX_PHOTO_BYTES, analyze_photo, geoclip_available, image_type,
+                     plonk_available, predict_locations, predict_plonk_locations, validate_photo)
 from .location_evidence import compare_photo_locations
+from .plonk_model import seed_for_photo_sha256, validate_result as validate_plonk_result
 from .providers import PROVIDERS
 from .subjects import detect, normalize
 from .social import scan_bluesky_author
@@ -61,6 +64,7 @@ class Pinboard:
                 "exiftool": bool(shutil.which("exiftool")),
                 "tesseract": bool(shutil.which("tesseract")),
                 "geoclip": geoclip_available(),
+                "plonk_research": plonk_available(),
                 "vision": vision_available()}
 
     def add_entity(self, case_id: str, kind: str, value: str, label: str | None = None,
@@ -201,19 +205,70 @@ class Pinboard:
                           "photo_sha256": photo["sha256"], "raw_score": score,
                           "note": "Ranking signal, not verified probability"},
             ))
-        if locations:
-            case_locations = self.store.snapshot(photo["case_id"])["locations"]
-            model_places = locations
-            for clue in case_locations:
-                if (clue["photo_id"] == photo_id and clue["method"] in {"ocr_wikipedia", "visual_wikipedia"}
-                        and clue["review_status"] == "unreviewed"):
-                    evidence = {**clue["evidence"],
-                                "nearest_model_candidate": _nearest_model_candidate(clue, model_places)}
-                    if evidence != clue["evidence"]:
-                        self.store.update_location_evidence(clue["id"], evidence)
         status = "ok" if locations else "empty"
         run = self.store.add_run(photo["case_id"], photo["entity_id"], "geoclip", status,
                                  f"{len(locations)} candidates; batch={batch_id}", started)
+        self._refresh_unreviewed_place_distances(photo_id)
+        return {"photo_id": photo_id, "status": status, "run_id": run["id"],
+                "locations": locations}
+
+    def _refresh_unreviewed_place_distances(self, photo_id: str) -> None:
+        photo = self.store.get_photo(photo_id)
+        snapshot = self.store.snapshot(photo["case_id"])
+        comparison = next(item for item in compare_photo_locations(snapshot)
+                          if item["photo_id"] == photo_id)
+        current_ids = {item["location_id"] for item in comparison["candidates"]
+                       if "GeoCLIP" in item["source_types"] or "PLONK" in item["source_types"]}
+        model_places = [place for place in snapshot["locations"] if place["id"] in current_ids]
+        for clue in snapshot["locations"]:
+            if (clue["photo_id"] != photo_id or clue["method"] not in {"ocr_wikipedia", "visual_wikipedia"}
+                    or clue["review_status"] != "unreviewed"):
+                continue
+            evidence = dict(clue["evidence"])
+            if model_places:
+                evidence["nearest_model_candidate"] = _nearest_model_candidate(clue, model_places)
+            else:
+                evidence.pop("nearest_model_candidate", None)
+            if evidence != clue["evidence"]:
+                self.store.update_location_evidence(clue["id"], evidence)
+
+    def predict_plonk_photo(self, photo_id: str) -> dict[str, Any]:
+        """Opt-in PLONK research lead; never confirms a camera position."""
+        photo = self.store.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        started = now()
+        seed = seed_for_photo_sha256(photo["sha256"])
+        try:
+            result = predict_plonk_locations(self.photo_path(photo_id), seed)
+            validate_plonk_result(result, seed)
+            locations = []
+            batch_id = secrets.token_hex(12)
+            for rank, point in enumerate(result["candidates"][:5], 1):
+                locations.append(self.store.add_location(
+                    photo_id, float(point["latitude"]), float(point["longitude"]),
+                    method="plonk", label="PLONK research candidate", evidence={
+                        "model": result["model"], "model_revision": result["model_revision"],
+                        "model_weight_sha256": result["model_weight_sha256"],
+                        "encoder": result["encoder"], "encoder_revision": result["encoder_revision"],
+                        "encoder_weight_sha256": result["encoder_weight_sha256"],
+                        "prediction_batch_id": batch_id, "rank": rank,
+                        "photo_sha256": photo["sha256"], "seed": seed,
+                        "sample_support": point["sample_support"],
+                        "sample_index": point["sample_index"],
+                        "raw_samples": result["samples"],
+                        "sample_count": result["sample_count"], "steps": result["steps"],
+                        "ranking_rule": result["ranking_rule"],
+                        "note": "Unverified model lead; sample density is not a location probability. StreetCLIP weights: CC BY-NC 4.0.",
+                    }))
+        except Exception as exc:
+            self.store.add_run(photo["case_id"], photo["entity_id"], "plonk", "error",
+                               f"{type(exc).__name__}: {exc}", started)
+            raise
+        status = "ok" if locations else "empty"
+        run = self.store.add_run(photo["case_id"], photo["entity_id"], "plonk", status,
+                                 f"{len(locations)} research candidates; batch={batch_id}", started)
+        self._refresh_unreviewed_place_distances(photo_id)
         return {"photo_id": photo_id, "status": status, "run_id": run["id"],
                 "locations": locations}
 
@@ -319,7 +374,7 @@ class Pinboard:
         comparison = next(item for item in compare_photo_locations(case_snapshot)
                           if item["photo_id"] == photo_id)
         current_model_ids = {item["location_id"] for item in comparison["candidates"]
-                             if "GeoCLIP" in item["source_types"]}
+                             if "GeoCLIP" in item["source_types"] or "PLONK" in item["source_types"]}
         model_places = [place for place in previous if place["id"] in current_model_ids]
         seen = {place["evidence"].get("source_url") for place in previous
                 if place["method"] in {"ocr_wikipedia", "visual_wikipedia"}}
@@ -388,11 +443,18 @@ class Pinboard:
 
     def export_bundle(self, case_id: str, destination: Path) -> Path:
         snapshot = self.snapshot(case_id)
-        destination = Path(destination)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        with ZipFile(destination, "w", compression=ZIP_DEFLATED) as archive:
-            archive.writestr("manifest.json", json.dumps(snapshot, ensure_ascii=False, indent=2))
-            for photo in snapshot["photos"]:
-                path = self.photo_path(photo["id"])
-                archive.write(path, f"photos/{photo['stored_name']}")
-        return destination
+        def write(path: Path) -> None:
+            with ZipFile(path, "w", compression=ZIP_DEFLATED) as archive:
+                archive.writestr("manifest.json", json.dumps(snapshot, ensure_ascii=False, indent=2))
+                for photo in snapshot["photos"]:
+                    archive.write(self.photo_path(photo["id"]), f"photos/{photo['stored_name']}")
+            with ZipFile(path) as archive:
+                if archive.testzip() is not None:
+                    raise RuntimeError("Export ZIP integrity check failed")
+                if set(archive.namelist()) != {"manifest.json"} | {
+                        f"photos/{photo['stored_name']}" for photo in snapshot["photos"]}:
+                    raise RuntimeError("Export ZIP content check failed")
+                for photo in snapshot["photos"]:
+                    if hashlib.sha256(archive.read(f"photos/{photo['stored_name']}")).hexdigest() != photo["sha256"]:
+                        raise RuntimeError("Export photo checksum failed")
+        return atomic_file(destination, write)

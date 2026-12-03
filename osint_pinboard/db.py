@@ -20,6 +20,7 @@ from .solar import capture_instant, compare_shadow
 
 
 MAX_CASE_NOTES = 20000
+DB_SCHEMA_VERSION = 1
 
 
 def now() -> str:
@@ -66,6 +67,10 @@ class Store:
         self.conn.row_factory = sqlite3.Row
         with self.lock:
             self.conn.execute("PRAGMA foreign_keys=ON")
+            schema_version = self.conn.execute("PRAGMA user_version").fetchone()[0]
+            if schema_version > DB_SCHEMA_VERSION:
+                self.conn.close()
+                raise RuntimeError(f"Database schema {schema_version} is newer than this application ({DB_SCHEMA_VERSION})")
             self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.executescript(
                 """
@@ -194,6 +199,7 @@ class Store:
             ):
                 if column not in claim_columns:
                     self.conn.execute(f"ALTER TABLE relationship_claims ADD COLUMN {column} {definition}")
+            self.conn.execute(f"PRAGMA user_version={DB_SCHEMA_VERSION}")
             self.conn.commit()
             for path in (database, Path(f"{database}-wal"), Path(f"{database}-shm")):
                 if path.exists():
@@ -796,7 +802,7 @@ class Store:
             raise ValueError("Coordinates out of range")
         if score is not None and not (math.isfinite(score) and 0 <= score <= 1):
             raise ValueError("Score must be between 0 and 1")
-        if method not in {"exif", "geoclip", "ocr_wikipedia", "visual_wikipedia", "manual"}:
+        if method not in {"exif", "geoclip", "plonk", "ocr_wikipedia", "visual_wikipedia", "manual"}:
             raise ValueError("Invalid location method")
         location_id = new_id()
         with self.transaction() as db:

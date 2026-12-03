@@ -22,9 +22,12 @@ from osint_pinboard.api import create_app
 from osint_pinboard.cli import main
 from osint_pinboard.db import Store
 from osint_pinboard import providers
-from osint_pinboard.geo_worker import unique_candidates
+from osint_pinboard.geo_worker import oriented_input, unique_candidates
 from osint_pinboard.photos import geoclip_available, predict_locations
 from osint_pinboard.photos import PhotoAnalysis
+from osint_pinboard.plonk_model import (ENCODER as PLONK_ENCODER, ENCODER_REVISION,
+                                       MODEL as PLONK_MODEL, MODEL_REVISION,
+                                       seed_for_photo_sha256)
 from osint_pinboard.providers import PROVIDERS
 from osint_pinboard.subjects import normalize
 from osint_pinboard.types import Finding, LookupResult
@@ -36,6 +39,29 @@ def jpeg() -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG")
     return buffer.getvalue()
+
+
+def test_geoclip_input_respects_exif_orientation(tmp_path):
+    source = tmp_path / "rotated.jpg"
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (120, 80), "#606060").save(source, exif=exif)
+    with oriented_input(str(source)) as path:
+        with Image.open(path) as upright:
+            assert upright.size == (80, 120)
+            assert upright.getexif().get(274) is None
+    assert not Path(path).exists()
+
+
+def fake_plonk_result(latitude: float, longitude: float, seed: int,
+                      support: int = 3, index: int = 0) -> dict:
+    return {"candidates": [{"latitude": latitude, "longitude": longitude,
+                            "sample_support": support, "sample_index": index}],
+            "samples": [[latitude, longitude] for _ in range(32)], "seed": seed,
+            "model": PLONK_MODEL, "model_revision": MODEL_REVISION,
+            "model_weight_sha256": "a" * 64, "encoder": PLONK_ENCODER,
+            "encoder_revision": ENCODER_REVISION, "encoder_weight_sha256": "b" * 64,
+            "sample_count": 32, "steps": 80, "ranking_rule": "25-km neighborhood density"}
 
 
 @pytest.fixture
@@ -164,8 +190,21 @@ def test_existing_photo_rows_gain_editable_fields_on_open(tmp_path):
         assert photo["original_name"] == "old.jpg"
         assert photo["display_name"] == ""
         assert photo["notes"] == ""
+        assert store.conn.execute("PRAGMA user_version").fetchone()[0] == 1
     finally:
         store.close()
+    reopened = Store(tmp_path)
+    try:
+        assert reopened.get_photo("legacy")["original_name"] == "old.jpg"
+    finally:
+        reopened.close()
+
+
+def test_newer_database_schema_is_not_opened_by_older_application(tmp_path):
+    with sqlite3.connect(tmp_path / "pinboard.sqlite3") as db:
+        db.execute("PRAGMA user_version=999")
+    with pytest.raises(RuntimeError, match="newer than this application"):
+        Store(tmp_path)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
@@ -496,8 +535,10 @@ def test_geoclip_duplicate_coordinates_are_not_saved_twice():
     ]
 
 
-def test_geoclip_worker_keeps_dependency_messages_out_of_json(monkeypatch, capsys):
+def test_geoclip_worker_keeps_dependency_messages_out_of_json(monkeypatch, capsys, tmp_path):
     from osint_pinboard import geo_worker
+    source = tmp_path / "sample.jpg"
+    source.write_bytes(jpeg())
 
     class FakeGeoCLIP:
         gps_gallery = [None] * 100
@@ -506,7 +547,7 @@ def test_geoclip_worker_keeps_dependency_messages_out_of_json(monkeypatch, capsy
             print("No supported GPU was found.")
 
         def predict(self, image_path, top_k):
-            assert image_path == "sample.jpg"
+            assert image_path == str(source)
             assert top_k == 100
             return [(48.8582, 2.2945)], [0.5]
 
@@ -514,7 +555,7 @@ def test_geoclip_worker_keeps_dependency_messages_out_of_json(monkeypatch, capsy
     module.GeoCLIP = FakeGeoCLIP
     monkeypatch.setitem(sys.modules, "geoclip", module)
     monkeypatch.setattr(geo_worker, "version", lambda name: "test-version")
-    monkeypatch.setattr(sys, "argv", ["geo_worker", "sample.jpg"])
+    monkeypatch.setattr(sys, "argv", ["geo_worker", str(source)])
     assert geo_worker.main() == 0
     captured = capsys.readouterr()
     assert json.loads(captured.out)["candidates"][0]["latitude"] == 48.8582
@@ -549,6 +590,71 @@ def test_photo_predictions_keep_batch_provenance_and_empty_run(api, monkeypatch)
     comparison = app.state.board.snapshot(case_id)["location_comparisons"][0]
     assert comparison["latest_model_status"] == "empty"
     assert comparison["candidates"][0]["source_types"] == []
+
+
+def test_plonk_research_candidates_keep_model_and_input_provenance(api, monkeypatch):
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "Research model"}).json()["id"]
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("street.jpg", jpeg(), "image/jpeg")}).json()
+    result = fake_plonk_result(50.1, 20.2, seed_for_photo_sha256(photo["sha256"]), 9, 3)
+    seeds = []
+    def predict(path, seed):
+        seeds.append(seed)
+        return result
+    monkeypatch.setattr("osint_pinboard.service.predict_plonk_locations", predict)
+    predicted = client.post(f"/api/photos/{photo['id']}/predict-plonk").json()
+    assert predicted["status"] == "ok"
+    place = predicted["locations"][0]
+    assert place["method"] == "plonk" and place["score"] is None
+    assert place["review_status"] == "unreviewed"
+    assert place["evidence"]["photo_sha256"] == photo["sha256"]
+    assert place["evidence"]["encoder_revision"] == ENCODER_REVISION
+    assert place["evidence"]["raw_samples"] == result["samples"]
+    assert seeds == [seed_for_photo_sha256(photo["sha256"])]
+    comparison = app.state.board.snapshot(case_id)["location_comparisons"][0]
+    assert comparison["latest_plonk_status"] == "ok"
+    assert comparison["candidates"][0]["source_types"] == ["PLONK"]
+
+
+def test_plonk_prediction_refreshes_existing_unreviewed_place_evidence(api, monkeypatch):
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "Place before model"}).json()["id"]
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("street.jpg", jpeg(), "image/jpeg")}).json()
+    clue = app.state.board.store.add_location(photo["id"], 50.0, 20.0, "ocr_wikipedia",
+                                               label="Public place", evidence={"source_url": "https://example.org/place"})
+    result = fake_plonk_result(50.001, 20.001, seed_for_photo_sha256(photo["sha256"]))
+    monkeypatch.setattr("osint_pinboard.service.predict_plonk_locations", lambda path, seed: result)
+    prediction = client.post(f"/api/photos/{photo['id']}/predict-plonk")
+    assert prediction.status_code == 200
+    current = next(row for row in app.state.board.snapshot(case_id)["locations"] if row["id"] == clue["id"])
+    assert current["evidence"]["nearest_model_candidate"]["location_id"] == prediction.json()["locations"][0]["id"]
+
+
+def test_plonk_invalid_worker_python_returns_503_and_records_error(api, monkeypatch):
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "Missing interpreter"}).json()["id"]
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("street.jpg", jpeg(), "image/jpeg")}).json()
+    monkeypatch.setenv("OSINT_PINBOARD_PLONK_PYTHON", "/tmp/no-such-plonk-python")
+    response = client.post(f"/api/photos/{photo['id']}/predict-plonk")
+    assert response.status_code == 503 and "could not start" in response.json()["detail"]
+    assert app.state.board.snapshot(case_id)["runs"][-1]["status"] == "error"
+
+
+def test_plonk_nonfinite_worker_result_cannot_corrupt_case_json(api, monkeypatch):
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "Invalid model result"}).json()["id"]
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("street.jpg", jpeg(), "image/jpeg")}).json()
+    result = fake_plonk_result(50, 20, seed_for_photo_sha256(photo["sha256"]), 1)
+    result["samples"][1] = [math.nan, math.nan]
+    monkeypatch.setattr("osint_pinboard.service.predict_plonk_locations", lambda path, seed: result)
+    response = client.post(f"/api/photos/{photo['id']}/predict-plonk")
+    assert response.status_code == 503 and "non-finite" in response.json()["detail"]
+    snapshot = client.get(f"/api/cases/{case_id}")
+    assert snapshot.status_code == 200 and snapshot.json()["locations"] == []
 
 
 def test_capabilities_check_configured_geoclip_python(monkeypatch):

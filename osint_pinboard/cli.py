@@ -140,7 +140,9 @@ def parser() -> argparse.ArgumentParser:
     show.add_argument("photo_id")
     predict = photo.add_parser("predict")
     predict.add_argument("photo_id")
-    predict_plonk = photo.add_parser("predict-plonk", help="Run optional noncommercial PLONK research model")
+    predict_geoclip = photo.add_parser("predict-geoclip", help="Run the GeoCLIP comparison model")
+    predict_geoclip.add_argument("photo_id")
+    predict_plonk = photo.add_parser("predict-plonk", help="Rerun PLONK location candidates")
     predict_plonk.add_argument("photo_id")
     analyze = photo.add_parser("analyze", help="Rerun metadata and OCR without deleting evidence")
     analyze.add_argument("photo_id")
@@ -148,6 +150,10 @@ def parser() -> argparse.ArgumentParser:
     inspect.add_argument("photo_id")
     clues = photo.add_parser("clues", help="Search extracted place names in Wikipedia")
     clues.add_argument("photo_id")
+    street = photo.add_parser("street", help="Compare nearby Panoramax imagery with local MegaLoc")
+    street.add_argument("photo_id")
+    street.add_argument("location_id")
+    street.add_argument("--radius-km", type=float, default=2.0)
     delete = photo.add_parser("delete")
     delete.add_argument("photo_id")
 
@@ -306,6 +312,8 @@ def main(argv: list[str] | None = None) -> int:
                     raise KeyError("Photo not found")
             elif args.action == "predict":
                 result = board.predict_photo(args.photo_id)
+            elif args.action == "predict-geoclip":
+                result = board.predict_geoclip_photo(args.photo_id)
             elif args.action == "predict-plonk":
                 result = board.predict_plonk_photo(args.photo_id)
             elif args.action == "analyze":
@@ -314,6 +322,8 @@ def main(argv: list[str] | None = None) -> int:
                 result = board.inspect_photo(args.photo_id)
             elif args.action == "clues":
                 result = board.search_photo_clues(args.photo_id)
+            elif args.action == "street":
+                result = board.search_street_references(args.photo_id, args.location_id, args.radius_km)
             else:
                 board.delete_photo(args.photo_id)
                 result = {"ok": True}

@@ -19,6 +19,6 @@ export async function api(path, token, options = {}) {
 export function jsonBody(value) { return JSON.stringify(value); }
 
 export const statusText = { unreviewed: 'Unreviewed', confirmed: 'Confirmed', rejected: 'Rejected' };
-export const methodText = { exif: 'EXIF GPS', geoclip: 'GeoCLIP', plonk: 'PLONK research', ocr_wikipedia: 'OCR · Wikipedia', visual_wikipedia: 'Visual clue · Wikipedia', manual: 'Manual candidate' };
+export const methodText = { exif: 'EXIF GPS', geoclip: 'GeoCLIP', plonk: 'PLONK', ocr_wikipedia: 'OCR · Wikipedia', visual_wikipedia: 'Visual clue · Wikipedia', ocr_osm: 'OCR · OpenStreetMap', visual_osm: 'Visual clue · OpenStreetMap', street_reference: 'Panoramax · MegaLoc', manual: 'Manual candidate' };
 export const entityText = { photo: 'Photo', person: 'Name search', domain: 'Domain', ip: 'IP address', email: 'Email', username: 'Username', profile: 'Profile URL', place: 'Place or business', text: 'Text', other: 'Other' };
 export const clueText = { scene: 'Scene', text: 'Text', sign_text: 'Sign text', road_sign: 'Road sign', storefront_sign: 'Storefront sign', building: 'Building', landmark: 'Landmark', sign: 'Sign' };

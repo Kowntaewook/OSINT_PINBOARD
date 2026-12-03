@@ -58,6 +58,7 @@ def compare_photo_locations(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
                               if model and method not in {"geoclip", "plonk"} else None)
             solar = solar_results.get(location["id"])
             source_review = location.get("source_visual_clue_review_status")
+            source_location_review = location.get("source_location_review_status")
             source_types = set()
             if method == "exif":
                 source_types.add("EXIF GPS")
@@ -65,8 +66,10 @@ def compare_photo_locations(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
                 source_types.add("GeoCLIP")
             elif method == "plonk" and location["id"] in current_model_ids:
                 source_types.add("PLONK")
-            elif method in {"ocr_wikipedia", "visual_wikipedia"} and source_review not in {"rejected", "missing"}:
-                source_types.add("Wikipedia place clue")
+            elif method in {"ocr_wikipedia", "visual_wikipedia", "ocr_osm", "visual_osm"} and source_review not in {"rejected", "missing"}:
+                source_types.add("Named-place clue")
+            elif method == "street_reference" and source_location_review not in {"rejected", "missing"}:
+                source_types.add("Street image match")
             if (method != "exif" and gps_distance is not None and gps_distance <= 1
                     and (method not in {"geoclip", "plonk"} or location["id"] in current_model_ids)):
                 source_types.add("near EXIF GPS")
@@ -80,6 +83,8 @@ def compare_photo_locations(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
                 concerns.append("Superseded model run; retained for audit")
             if source_review in {"rejected", "missing"}:
                 concerns.append(f"Visual clue source {source_review}")
+            if source_location_review in {"rejected", "missing"}:
+                concerns.append(f"Search location source {source_location_review}")
             if solar and solar["status"] in {"outside_tolerance", "sun_below_horizon"}:
                 concerns.append(f"Latest shadow check: {solar['status'].replace('_', ' ')}")
             if method != "exif" and gps_distance is not None and gps_distance > 25:
@@ -89,6 +94,7 @@ def compare_photo_locations(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
             candidates.append({
                 "location_id": location["id"], "source_types": sorted(source_types),
                 "source_concerns": concerns, "source_review_status": source_review,
+                "source_location_review_status": source_location_review,
                 "gps_distance_km": gps_distance, "model_distance_km": model_distance,
                 "solar_check_id": latest_check["id"] if latest_check else None,
                 "solar_result": solar, "solar_compared": solar is not None,

@@ -1,8 +1,9 @@
-"""Optional, locally pinned PLONK street model. StreetCLIP terms are CC BY-NC 4.0."""
+"""Locally pinned PLONK street model. StreetCLIP terms are CC BY-NC 4.0."""
 
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import math
 from importlib.metadata import version
 from pathlib import Path
@@ -99,16 +100,9 @@ def rank_samples(samples: list[list[float]], limit: int = 5) -> list[dict]:
 
 def load_pinned_plonk():
     """Use exact cached snapshots; never load a moving main branch."""
-    if version("diff-plonk") != DIFF_PLONK_VERSION:
-        raise RuntimeError(f"PLONK requires diff-plonk=={DIFF_PLONK_VERSION}")
+    model_dir, encoder_dir = check_pinned_cache()
     import torch
-    from huggingface_hub import snapshot_download
     import plonk.pipe as plonk_pipe
-
-    model_dir = snapshot_download(MODEL, revision=MODEL_REVISION, local_files_only=True)
-    encoder_dir = snapshot_download(ENCODER, revision=ENCODER_REVISION, local_files_only=True)
-    if MODEL_REVISION not in Path(model_dir).parts or ENCODER_REVISION not in Path(encoder_dir).parts:
-        raise RuntimeError("Pinned PLONK checkpoint revisions are not cached")
 
     class PinnedStreetClip(plonk_pipe.StreetClipFeatureExtractor):
         def __init__(self, device=torch.device("cpu")):
@@ -121,6 +115,23 @@ def load_pinned_plonk():
     pipeline = plonk_pipe.PlonkPipeline(model_dir, device=torch.device("cpu"))
     pipeline.pinned_encoder_dir = encoder_dir
     return pipeline
+
+
+def check_pinned_cache() -> tuple[str, str]:
+    """Check the exact packages and checkpoint files before queuing automatic work."""
+    if version("diff-plonk") != DIFF_PLONK_VERSION:
+        raise RuntimeError(f"PLONK requires diff-plonk=={DIFF_PLONK_VERSION}")
+    from huggingface_hub import snapshot_download
+    if importlib.util.find_spec("plonk") is None:
+        raise RuntimeError("Install diff-plonk==0.4 in the PLONK Python environment")
+
+    model_dir = snapshot_download(MODEL, revision=MODEL_REVISION, local_files_only=True)
+    encoder_dir = snapshot_download(ENCODER, revision=ENCODER_REVISION, local_files_only=True)
+    if MODEL_REVISION not in Path(model_dir).parts or ENCODER_REVISION not in Path(encoder_dir).parts:
+        raise RuntimeError("Pinned PLONK checkpoint revisions are not cached")
+    if not (Path(model_dir) / "model.safetensors").is_file() or not (Path(encoder_dir) / "pytorch_model.bin").is_file():
+        raise RuntimeError("Pinned PLONK or StreetCLIP weights are incomplete")
+    return model_dir, encoder_dir
 
 
 def predict_pinned(path: Path, seed: int) -> dict:

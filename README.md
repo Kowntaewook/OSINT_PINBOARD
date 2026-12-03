@@ -2,13 +2,13 @@
 
 사진과 공개 출처의 단서를 한 사건에 모으는 로컬 OSINT 조사 도구입니다. **웹 작업 공간, CLI, REST API**를 제공합니다.
 
-사진을 넣으면 EXIF GPS와 촬영 정보를 읽고, Tesseract가 설치되어 있으면 간판·표지 등의 글자를 OCR로 추출합니다. 선택적으로 [GeoCLIP](https://github.com/VicenteVivan/geo-clip)을 설치하면 사진만으로 위치 후보를 생성할 수 있습니다. [Florence-2](https://huggingface.co/florence-community/Florence-2-base-ft)를 설치하면 사진 속 글자, 표지, 건물 외형을 영역 좌표와 함께 자동 추출할 수 있습니다. 사진 화면의 **Search place names**에서는 보낼 문구를 먼저 검토·선택한 뒤 Wikipedia의 좌표 있는 문서와 대조합니다. CLI의 `photo clues`도 같은 대조 기능을 실행합니다. 결과는 출처와 근거, 검토 상태와 함께 저장됩니다. GPS·모델·문서 좌표 중 어느 것도 실제 촬영지를 보장하지는 않습니다.
+사진을 넣으면 EXIF GPS와 촬영 정보를 읽고, Tesseract가 설치되어 있으면 간판·표지 등의 글자를 OCR로 추출합니다. [PLONK](https://github.com/nicolas-dufour/PLONK)와 고정된 로컬 가중치가 준비돼 있으면 업로드 뒤 자동으로 미검토 위치 후보를 생성합니다. [GeoCLIP](https://github.com/VicenteVivan/geo-clip)은 비교 모델로 실행할 수 있습니다. [Florence-2](https://huggingface.co/florence-community/Florence-2-base-ft)를 설치하면 글자·표지·건물 영역 단서를 추출합니다. **Search place names**는 선택한 문구를 Wikipedia·[Photon](https://github.com/komoot/photon)의 OpenStreetMap 색인·Bluesky 공개 게시물과 대조합니다. X·Instagram·Facebook의 공개 프로필 후보는 [DDGS](https://github.com/deedy5/ddgs) 웹 검색으로 수집할 수 있습니다. 모든 후보는 출처와 근거, 검토 상태를 따로 저장하며 촬영지나 계정 소유자를 자동 확정하지 않습니다.
 
 실제 모델 검증에서 새 자연·야간·실내 사진 6장의 GeoCLIP 1순위 후보는 모두 촬영 좌표에서 25 km 이상 떨어졌습니다. 앞선 건물 중심 10장 결과만으로 일반적인 위치 정확도를 기대하지 마세요. 표본과 한계는 [모델 검증 기록](docs/model-validation.md)에 있습니다.
 
 별도로 사전 고정한 공개 거리 사진 120장에서는 GeoCLIP 1순위가 25 km 이내인 경우가 **0/120장**이었습니다. 상위 5개도 각 60장 분할에서 2장씩만 25 km 이내였습니다. [평가 규약](docs/street-benchmark-protocol.md)과 [최종 결과](docs/street-final-report.md)를 확인하세요. 모델 좌표는 조사할 후보이며 촬영지 확정이 아닙니다.
 
-앱과 동일한 사진 해시 기반 난수 시드로 고정한 새 공개 거리 사진 60장에서는 선택형 PLONK 연구 모델이 25 km 이내 1순위 **11/60장**, 상위 5개 중 **21/60장**이었습니다. 같은 사진의 GeoCLIP은 각각 **1/60장**, **3/60장**이었습니다. 그래도 사전 제품 기준인 70%/85%에는 크게 못 미칩니다. [모델 개선 평가](docs/street-model-improvement-report.md), [샘플링 재시험](docs/plonk-sampling-development-report.md), [공개 사진 실사용 흐름 점검](docs/public-photo-workflow-report.md)에 결과와 한계를 기록했습니다. 후보는 항상 사람의 검토가 필요합니다.
+앱과 동일한 사진 해시 기반 난수 시드로 고정한 새 공개 거리 사진 60장에서는 PLONK 모델이 25 km 이내 1순위 **11/60장**, 상위 5개 중 **21/60장**이었습니다. 같은 사진의 GeoCLIP은 각각 **1/60장**, **3/60장**이었습니다. 그래도 사전 제품 기준인 70%/85%에는 크게 못 미칩니다. [모델 개선 평가](docs/street-model-improvement-report.md), [샘플링 재시험](docs/plonk-sampling-development-report.md), [공개 사진 실사용 흐름 점검](docs/public-photo-workflow-report.md)에 결과와 한계를 기록했습니다. 후보는 항상 사람의 검토가 필요합니다.
 
 ## 설치
 
@@ -28,22 +28,24 @@ Windows에서는 가상 환경 활성화에 `.venv\Scripts\activate`를 사용�
 - **ExifTool**: GPS 등 메타데이터 추출을 보강합니다. 설치되지 않아도 Pillow가 지원하는 EXIF를 읽습니다.
 - **Tesseract OCR**: 사진 속 텍스트를 추출합니다. 한국어 인식에는 `kor` 언어 데이터를 별도 설치하세요. 기본 설정은 설치된 `kor`, `eng` 중 사용 가능한 언어를 선택합니다. `OSINT_PINBOARD_OCR_LANG=eng`로 변경할 수 있습니다.
 - **GeoCLIP**: `python -m pip install '.[geo]'`로 설치합니다. 이 저장소에 모델 가중치는 포함되지 않습니다. 최초 추론 시 CLIP 모델 파일을 내려받으므로 인터넷 연결과 수 GB의 여유 공간, 메모리가 필요합니다. 설치 여부는 `pinboard capabilities`에 표시됩니다. 별도 Python 환경에서 실행하려면 그 환경에 OSINT Pinboard와 GeoCLIP을 설치하고 `OSINT_PINBOARD_GEOCLIP_PYTHON`에 해당 Python 경로를 지정하세요.
-- **PLONK 연구 모드**: 기본 설치와 실행에는 포함되지 않습니다. `PLONK_OSV_5M`의 실제 이미지 인코더인 [StreetCLIP 가중치는 CC BY-NC 4.0](https://huggingface.co/geolocal/StreetCLIP)이므로 사용 조건을 확인하고 비상업적 연구에만 명시적으로 켜세요. 아래 예시는 별도 Python 환경에 앱과 `diff-plonk==0.4`를 설치하고, 정확히 고정된 두 모델 리비전을 캐시에 내려받는 방법입니다. 가중치는 앱 또는 배포 파일에 포함되지 않으며 추론 중 자동 다운로드되지 않습니다. 수 GB의 디스크 공간과 CPU 추론 시간이 필요합니다.
+- **PLONK 기본 추론**: `PLONK_OSV_5M`의 이미지 인코더인 [StreetCLIP 가중치는 CC BY-NC 4.0](https://huggingface.co/geolocal/StreetCLIP)입니다. 이 프로젝트는 비상업 사용을 전제로 합니다. 아래처럼 `diff-plonk==0.4`와 정확히 고정된 두 모델 리비전을 준비하면 사진 업로드 뒤 자동 추론합니다. 가중치는 배포 파일에 포함되지 않으며 추론 중 자동 다운로드되지 않습니다. 준비되지 않으면 사진은 저장되고 실행 기록에 오류가 남습니다. 수 GB의 디스크 공간과 CPU 추론 시간이 필요합니다.
 
   ```bash
   python3.12 -m venv .venv-plonk
-  .venv-plonk/bin/python -m pip install . 'diff-plonk==0.4'
-  .venv-plonk/bin/python - <<'PY'
+  .venv-plonk/bin/python -m pip install '.[plonk]'
+  .venv-plonk/bin/python - <<'PYMODELS'
   from huggingface_hub import snapshot_download
   snapshot_download('nicolas-dufour/PLONK_OSV_5M', revision='e23229f4dd91d52560e8827f5bb2c68257fa162f')
   snapshot_download('geolocal/StreetCLIP', revision='e3561ba2ad9bf14c9efd6b0092607b8497efbfea')
-  PY
-  export OSINT_PINBOARD_PLONK_PYTHON="$PWD/.venv-plonk/bin/python"
+  PYMODELS
+  export OSINT_PINBOARD_PLONK_PYTHON="$PWD/.venv-plonk/bin/python"  # 별도 환경을 쓸 때만
   pinboard capabilities
-  pinboard photo predict-plonk PHOTO_ID
+  pinboard photo predict PHOTO_ID  # 필요할 때 재시도
   ```
 
-  웹에서 사용하려면 같은 환경 변수를 설정한 셸에서 서버를 시작하세요. `plonk_research` 기능 표시가 켜져 있어도 모델 파일이 캐시에 없으면 추론은 오류를 기록합니다. 결과는 확률이 아닌 표본 밀도로 정렬한 미검토 후보입니다.
+  같은 Python 환경에서 앱을 실행하면 `OSINT_PINBOARD_PLONK_PYTHON` 설정은 필요 없습니다. 별도 환경을 쓸 때는 같은 변수를 설정한 셸에서 서버를 시작하세요. `pinboard capabilities`의 `plonk`가 `true`면 고정 가중치가 준비된 상태입니다. 모델 후보는 확률이 아닌 표본 밀도로 정렬합니다.
+- **공개 프로필 웹 검색**: 기본 설치에 포함된 DDGS로 이름 검색 시 X·Instagram·Facebook의 색인된 공개 프로필 페이지도 찾습니다. X API와 결제 키는 사용하지 않습니다. 검색엔진이나 플랫폼이 차단·누락하면 출처별 오류 또는 빈 결과를 남깁니다. 페이지 제목에 같은 이름이 있다는 것만으로 계정 소유자를 확인할 수 없습니다.
+- **거리 사진 비교**: `python -m pip install '.[street]'` 후 [MegaLoc](https://github.com/gmberton/MegaLoc)의 `megaloc_model.py`가 있는 로컬 저장소와 [모델 가중치](https://huggingface.co/gberton/MegaLoc)의 `model.safetensors` 경로를 각각 `OSINT_PINBOARD_MEGALOC_REPO`, `OSINT_PINBOARD_MEGALOC_WEIGHTS`로 지정합니다. 사진의 선택된 위치 후보 주변 0.2–10 km를 Panoramax에서 검색해 최대 24개 참조 사진을 내려받고 로컬에서 비교합니다. 사진 원본은 외부로 보내지 않습니다. 기본 허용 호스트 외의 Panoramax 인스턴스가 필요하면 `OSINT_PINBOARD_PANORAMAX_ASSET_HOSTS`에 호스트명을 쉼표로 추가하세요. 참조 사진의 좌표와 유사도는 촬영지 확정 근거가 아닙니다.
 - **Florence-2 시각 단서 분석**: `python -m pip install '.[vision]'`으로 설치합니다. 처음 `photo inspect`를 실행할 때 모델 가중치를 내려받으며 사진은 로컬에서 처리합니다. 설치 여부는 `pinboard capabilities`의 `vision`에 표시됩니다. 별도 Python 환경에서 실행하려면 그 환경에 OSINT Pinboard와 `.[vision]`을 설치하고 `OSINT_PINBOARD_VISION_PYTHON`에 해당 Python 경로를 지정하세요.
 
 ## CLI 빠른 시작
@@ -54,18 +56,20 @@ pinboard case list
 pinboard photo add CASE_ID ./street.jpg
 pinboard case show CASE_ID
 pinboard photo predict PHOTO_ID
+pinboard photo predict-geoclip PHOTO_ID
 pinboard photo inspect PHOTO_ID
 pinboard photo clues PHOTO_ID
 pinboard photo analyze PHOTO_ID
 pinboard visual review VISUAL_CLUE_ID confirmed
 pinboard location add PHOTO_ID 37.5665 126.9780 --label "지도 대조 후보" --evidence "간판과 건물 외형을 수동 비교"
 pinboard location review LOCATION_ID confirmed
+pinboard photo street PHOTO_ID LOCATION_ID --radius-km 2
 pinboard export CASE_ID ./case-bundle.zip
 pinboard backup ./workspace-backup.zip
 pinboard restore ./workspace-backup.zip ./restored-data
 ```
 
-각 명령은 JSON을 출력합니다. `CASE_ID`, `PHOTO_ID`, `LOCATION_ID`, `VISUAL_CLUE_ID`는 이전 명령의 결과에서 얻습니다. `photo predict`에는 GeoCLIP, `photo inspect`에는 Florence-2 설치가 필요합니다. 사진에 GPS가 있으면 `photo add` 과정에서 `exif` 위치 후보가 자동으로 생깁니다. `photo inspect`는 로컬 모델로 장면 설명, 건물·표지 영역, 글자 영역을 추출하여 각각 미검토 단서로 저장합니다. 영역 좌표는 EXIF 회전을 적용한 이미지의 픽셀 좌표입니다. 같은 결과를 다시 분석해도 검토 상태를 유지합니다. `photo clues`는 별도 실행 시에만 기존 OCR, 시각 단서의 글자, 모델이 제안한 건물·랜드마크 이름을 Wikipedia API에 보내며, 문서 제목과 문구가 비슷하고 문서에 좌표가 있을 때 후보로 저장합니다. 시각 모델에서 온 이름은 위치 후보의 `visual_wikipedia` 방법과 `visual_clue_id` 근거로 구별됩니다. 아직 검토하지 않은 문서 위치 후보에는 GeoCLIP 후보와의 거리를 두 작업의 실행 순서와 관계없이 기록하며 재예측 시 갱신합니다. 검토 완료 후보에 대한 재예측은 기존 근거를 바꾸지 않습니다. OCR 설치나 언어 데이터 추가 후에는 `photo analyze`로 같은 사진을 다시 분석할 수 있으며 기존 위치 후보와 검토 기록은 유지됩니다. Wikipedia 문서 좌표는 랜드마크의 위치일 수 있으므로 촬영 지점과 혼동하지 마세요. 단서가 부족하면 후보가 없거나 틀릴 수 있으므로 `location review`와 `visual review`로 사람이 판단을 기록하세요.
+각 명령은 JSON을 출력합니다. `photo add`는 사진을 저장하고, 고정된 PLONK 모델이 준비돼 있으면 백그라운드 추론을 시작합니다. `photo predict`는 PLONK 재시도이며 `photo predict-geoclip`은 GeoCLIP 비교입니다. `photo inspect`는 Florence-2 단서를 추출합니다. `photo clues`는 기존 CLI 호환을 위해 Wikipedia만 조회하며, 웹 화면에서는 검토한 문구와 Wikipedia·Photon(OSM 색인)·Bluesky 출처를 선택할 수 있습니다. `photo street PHOTO_ID LOCATION_ID --radius-km 2`는 선택 위치 주변의 Panoramax 사진과 로컬 MegaLoc 비교를 실행합니다. 장소·거리 사진 좌표는 촬영 위치를 증명하지 않으며 미검토 후보로 남습니다.
 
 `photo clues`는 한 번에 최대 5개 문구를 조회합니다. 사진 OCR·모델의 장소명·모델 OCR이 각각 있으면 한 문구씩 먼저 선택하고, 남은 조회는 사진 OCR부터 채웁니다. 같은 문구는 한 번만 조회합니다. 시각 단서에서 파생된 위치 후보는 `source_visual_clue_review_status`에 출처 단서의 현재 검토 상태를 표시합니다. 출처 단서를 기각해도 이미 검토한 위치 후보의 판정과 저장 근거는 자동으로 바뀌지 않습니다.
 
@@ -82,7 +86,7 @@ pinboard lookup CASE_ID user@example.org --type email --source email_domain
 pinboard lookup CASE_ID "Ada Lovelace" --type person
 ```
 
-지원 출처는 Cloudflare DNS, RDAP, crt.sh 인증서 로그, Shodan InternetDB, GitHub·GitLab·Bluesky 공개 프로필입니다. 이름을 명시한 조회에는 Wikidata 사람 항목, OpenAlex 저자, GitHub 사용자, Bluesky 공개 계정 검색을 사용합니다. 검색 결과는 이름이나 표시 이름이 정확히 일치할 때만 후보로 저장합니다. 일치하는 Wikidata 사람 항목에 X·Instagram·Facebook·TikTok·LinkedIn 계정 식별자가 명시돼 있으면 해당 링크도 출처가 있는 별도 후보로 저장합니다. 이 링크는 해당 서비스에서 직접 계정 소유자를 검증한 결과가 아닙니다. Bluesky 아이디를 알면 `bluesky_username`으로 공개 프로필의 존재를 직접 확인할 수 있습니다. 긴 커스텀 핸들은 `--type username --source bluesky_username`을 명시하세요.
+지원 출처는 Cloudflare DNS, RDAP, crt.sh, Shodan InternetDB, GitHub·GitLab·Bluesky 공개 프로필입니다. 이름 검색은 Wikidata·OpenAlex·GitHub·Bluesky와, DDGS를 통해 공개 웹에 색인된 X·Instagram·Facebook 프로필 페이지를 조회합니다. 검색 결과의 제목에 이름이 일치하고 URL이 프로필 형태인 경우만 미검토 후보로 저장합니다. 이는 플랫폼이 직접 확인한 계정이나 그 소유자임을 뜻하지 않습니다. Wikidata가 명시한 SNS 식별자도 별도 출처 후보로 남깁니다.
 
 `type: "person"`은 **고유한 실제 인물 ID가 아니라 이름 검색 대상**입니다. 같은 사건에서 동일한 이름을 다시 조회하면 한 검색 기록에 후보를 합칩니다. 후보 관계 `possible_profile_name_match`와 `unreviewed` 상태는 신원 확인을 뜻하지 않습니다. 프로필 엔터티의 검토 상태도 그 프로필 기록에 대한 판단이지, 특정 인물과의 연결을 확정한 것은 아닙니다. 조회 결과가 비거나 호출 제한에 걸려도 실행 기록에 상태를 남깁니다. API에서 `sources`를 생략하면 해당 유형의 기본 출처를 사용하고, 빈 배열을 지정하면 422 오류를 반환합니다. GeoCLIP 예측이 실패해도 사건 실행 기록에 오류를 남깁니다.
 
@@ -140,7 +144,7 @@ pinboard serve --port 8787
 pinboard token
 ```
 
-브라우저에서 `http://127.0.0.1:8787`을 열면 영어 인터페이스가 나타납니다. 처음에는 읽기 전용 예시 사건을 보여줍니다. 우측 상단의 연결 아이콘을 눌러 `pinboard token` 값을 입력하면 로컬 사건을 만들고 사진, 엔터티, 관계, 위치 후보를 추가할 수 있습니다. PEOPLE 화면의 **Search a name**에서 공개 프로필 후보를 모으고 **Add person record**에서 동명이인을 별도 기록으로 만든 뒤 사람별 프로필 연결을 검토할 수 있습니다. **Scan public posts**는 선택한 Bluesky 계정의 공개 게시물에서 문구를 찾아 미검토 제안으로 보여줍니다. **Add place**에서 지점을 구분해 등록하고 사람 카드의 **Add claim**에서 출처 있는 친구·근무 관계를 기록합니다. PHOTOS 화면에는 GPS·GeoCLIP·문서·그림자 단서의 후보별 비교가 나타납니다. 좌표가 없는 OCR·시각 단서는 별도 목록에 두고 거리 비교에서 제외합니다. 사진 패널의 **Compare a shadow**는 이미 저장된 위치 후보와 그림자를 비교합니다. **Source lookup**에서는 유형을 직접 지정할 수 있고, 점이 포함된 Bluesky 핸들은 **Bluesky handle only**를 선택하면 도메인 조회로 오인하지 않습니다. 사건은 왼쪽 패널에서 이름·설명을 수정하거나 삭제할 수 있고, 사진은 PHOTOS 화면에서 선택해 표시 이름·조사 메모를 수정하거나 삭제할 수 있습니다. 삭제 전에 확인 창이 뜨며, 사진 삭제 시 해당 파일·위치 후보·시각 단서·태양 검증 기록도 함께 제거됩니다. 사진 표시 이름을 바꿔도 원본 파일명과 해시는 보존됩니다. 토큰은 현재 브라우저 탭의 세션 저장소에만 보관됩니다.
+브라우저에서 `http://127.0.0.1:8787`을 열면 영어 인터페이스가 나타납니다. 처음에는 읽기 전용 예시 사건을 보여줍니다. 우측 상단 연결 아이콘에 `pinboard token` 값을 입력하면 로컬 사건과 사진·사람·관계·위치 후보를 관리할 수 있습니다. PEOPLE의 **Search a name**은 공개 프로필 후보를 모으며 X·Instagram·Facebook의 색인된 계정 페이지도 조회합니다. 동명이인별 person record와 프로필 연결·출처 근거를 따로 검토합니다. PHOTOS의 **Search place names**는 선택한 문구를 Wikipedia·Photon(OSM 색인)·Bluesky에 보내고, 위치 후보의 **Compare nearby street photos**는 선택된 2 km 영역을 Panoramax에 보내 참조 사진을 로컬 MegaLoc으로 비교합니다. 업로드 사진 픽셀은 외부로 전송하지 않습니다. 장소 지도 타일은 버튼을 눌러야 요청합니다. 사건·사진 수정과 삭제, 검토, 내보내기는 로컬 사건에서 사용할 수 있습니다.
 
 3D 지구본의 후보를 선택하면 출처, 좌표, 근거, 위치 자체와 원본 시각 단서의 검토 상태를 볼 수 있습니다. 상세 지도는 **Load detailed map**을 누를 때 해당 후보 지역의 타일을 OpenStreetMap 서버에 요청하므로 조회 지역과 접속 IP가 외부 서버에 전달됩니다. 왼쪽의 데이터 레이어와 오른쪽의 근거 패널은 접거나 펼칠 수 있습니다. NETWORK 화면은 사건의 관계 그래프, PEOPLE 화면은 이름별 공개 프로필 후보, PHOTOS 화면은 사진과 추출 단서, ACTIVITY 화면은 관찰 및 분석 기록을 보여줍니다. 지구본용 텍스처는 [three-globe 예제 이미지](https://github.com/vasturiano/three-globe/blob/master/example/img/earth-blue-marble.jpg)를 앱에 포함한 것입니다.
 
@@ -193,9 +197,9 @@ CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `m
 - 사건, 엔터티, 관찰, 관계, 사진, 위치 후보, 조회 실행 기록을 SQLite에 저장합니다. 관찰마다 출처 URL과 수집 시간을 남깁니다.
 - 사진은 로컬 `uploads/`에 보관합니다. JPEG, PNG, WebP, TIFF, HEIC을 허용하며 업로드 크기 제한은 20 MB입니다. HEIC 판독에는 해당 형식을 지원하는 Pillow 또는 ExifTool이 필요합니다.
 - macOS/Linux에서 로컬 데이터 디렉터리와 `uploads/`는 소유자만 접근하도록 설정하고, SQLite 본체와 WAL·SHM 파일은 소유자만 읽고 쓸 수 있도록 설정합니다. 기존 데이터 디렉터리를 지정해도 해당 권한을 적용합니다.
-- 위치 후보는 `exif`, `geoclip`, `ocr_wikipedia`, `visual_wikipedia`, `manual` 중 생성 방법을 표시하고, 검토 상태를 별도로 보관합니다. GeoCLIP 점수는 순위 신호이며 검증된 정확도나 확률로 해석하면 안 됩니다. 장소명 검색은 [MediaWiki 검색·좌표 API](https://www.mediawiki.org/wiki/API:Search) 결과를 근거로 씁니다.
+- 위치 후보는 `exif`, `plonk`, `geoclip`, `ocr_wikipedia`, `visual_wikipedia`, `ocr_osm`, `visual_osm`, `street_reference`, `manual` 방법과 별도 검토 상태를 보관합니다. 모델 유사도와 표본 밀도는 위치 확률이 아닙니다. Wikipedia 문서·OSM 객체·Panoramax 참조 사진의 좌표는 촬영 지점과 다를 수 있습니다.
 - 시각 단서는 `scene`, `building`, `road_sign`, `storefront_sign`, `sign`, `landmark`, `text`, `sign_text`로 저장하며 모델 이름·버전·분석 작업·분류 근거·영역 좌표와 검토 상태를 보관합니다. 건물·표지 분류와 글자 인식은 틀리거나 누락될 수 있고, 건물 외형만으로 특정 건물이나 촬영 장소를 확정하지 않습니다.
-- 업로드와 기본 분석만으로 공개 조회 서비스에 사진을 전송하지 않습니다. `lookup`은 조회 대상을 해당 서비스에, `photo clues`는 추출한 글자나 모델이 제안한 장소명을 Wikipedia에 보내므로 요청 전에 확인하세요.
+- 업로드와 기본 분석은 사진 픽셀을 외부 조회 서비스에 전송하지 않습니다. 사람 조회는 이름을 선택한 출처에 보내고, 장소 검색은 선택한 문구를 Wikipedia·Photon(OSM 색인)·Bluesky에 보냅니다. 거리 사진 비교는 선택 위치의 검색 영역만 Panoramax에 보냅니다.
 - 사건 내보내기에는 원본 사진과 EXIF 위치가 포함될 수 있습니다. 공유 전 내용을 확인하세요.
 
 ## 개발 확인

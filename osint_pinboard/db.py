@@ -48,6 +48,11 @@ def decode_location(db: sqlite3.Connection, row: sqlite3.Row | None) -> dict[str
             source = db.execute("SELECT review_status FROM visual_clues WHERE id=? AND photo_id=?",
                                 (clue_id, location["photo_id"])).fetchone()
             location["source_visual_clue_review_status"] = source["review_status"] if source else "missing"
+        search_location_id = location["evidence"].get("search_location_id")
+        if location["method"] == "street_reference" and isinstance(search_location_id, str):
+            source = db.execute("SELECT review_status FROM locations WHERE id=? AND photo_id=?",
+                                (search_location_id, location["photo_id"])).fetchone()
+            location["source_location_review_status"] = source["review_status"] if source else "missing"
     return location
 
 
@@ -802,7 +807,8 @@ class Store:
             raise ValueError("Coordinates out of range")
         if score is not None and not (math.isfinite(score) and 0 <= score <= 1):
             raise ValueError("Score must be between 0 and 1")
-        if method not in {"exif", "geoclip", "plonk", "ocr_wikipedia", "visual_wikipedia", "manual"}:
+        if method not in {"exif", "geoclip", "plonk", "ocr_wikipedia", "visual_wikipedia",
+                          "ocr_osm", "visual_osm", "street_reference", "manual"}:
             raise ValueError("Invalid location method")
         location_id = new_id()
         with self.transaction() as db:
@@ -935,10 +941,17 @@ class Store:
                 "ORDER BY v.created_at, v.id", (case_id,))]
             source_reviews = {clue["id"]: (clue["photo_id"], clue["review_status"])
                               for clue in result["visual_clues"]}
+            location_reviews = {location["id"]: (location["photo_id"], location["review_status"])
+                                for location in result["locations"]}
             for location in result["locations"]:
                 clue_id = location["evidence"].get("visual_clue_id")
                 if isinstance(clue_id, str):
                     source = source_reviews.get(clue_id)
                     location["source_visual_clue_review_status"] = (
+                        source[1] if source and source[0] == location["photo_id"] else "missing")
+                search_location_id = location["evidence"].get("search_location_id")
+                if location["method"] == "street_reference" and isinstance(search_location_id, str):
+                    source = location_reviews.get(search_location_id)
+                    location["source_location_review_status"] = (
                         source[1] if source and source[0] == location["photo_id"] else "missing")
         return result

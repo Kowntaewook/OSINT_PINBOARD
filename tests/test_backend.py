@@ -352,7 +352,8 @@ def test_person_lookup_keeps_name_matches_as_unreviewed_candidates(api, monkeypa
 
     monkeypatch.setattr(providers, "fetch_json", fake_fetch)
     result = client.post(f"/api/cases/{case_id}/lookup",
-                         json={"value": "  Ada   Lovelace  ", "type": "person"}).json()
+                         json={"value": "  Ada   Lovelace  ", "type": "person",
+                               "sources": ["wikidata_people", "openalex_people", "github_people", "bluesky_people"]}).json()
     assert result["subject"]["value"] == "Ada Lovelace"
     assert {name: source["saved"] for name, source in result["sources"].items()} == {
         "wikidata_people": 6, "openalex_people": 1, "github_people": 1, "bluesky_people": 1}
@@ -582,13 +583,13 @@ def test_photo_predictions_keep_batch_provenance_and_empty_run(api, monkeypatch)
     values = iter([[{"latitude": 48.8, "longitude": 2.2, "score": .5,
                     "model_version": "1.3.0"}], []])
     monkeypatch.setattr("osint_pinboard.service.predict_locations", lambda path: next(values))
-    first = app.state.board.predict_photo(photo["id"])
+    first = app.state.board.predict_geoclip_photo(photo["id"])
     assert first["status"] == "ok"
     evidence = first["locations"][0]["evidence"]
     assert evidence["model_version"] == "1.3.0"
     assert evidence["photo_sha256"] == photo["sha256"]
     assert evidence["rank"] == 1
-    second = app.state.board.predict_photo(photo["id"])
+    second = app.state.board.predict_geoclip_photo(photo["id"])
     assert second["status"] == "empty" and second["locations"] == []
     comparison = app.state.board.snapshot(case_id)["location_comparisons"][0]
     assert comparison["latest_model_status"] == "empty"
@@ -725,7 +726,7 @@ def test_ocr_clue_gets_model_distance_when_prediction_runs_later(api, monkeypatc
     assert "nearest_model_candidate" not in clue["evidence"]
     monkeypatch.setattr("osint_pinboard.service.predict_locations",
                         lambda path: [{"latitude": 48.8592, "longitude": 2.2932, "score": 0.01}])
-    predicted = client.post(f"/api/photos/{photo['id']}/predict").json()["locations"][0]
+    predicted = client.post(f"/api/photos/{photo['id']}/predict-geoclip").json()["locations"][0]
     updated = next(place for place in client.get(f"/api/cases/{case_id}").json()["locations"]
                    if place["id"] == clue["id"])
     assert updated["evidence"]["nearest_model_candidate"]["location_id"] == predicted["id"]
@@ -744,9 +745,9 @@ def test_model_reprediction_does_not_replace_reviewed_clue_evidence(api, monkeyp
     clue = client.post(f"/api/photos/{photo['id']}/clues/search").json()["locations"][0]
     model_points = [{"latitude": 48.9, "longitude": 2.3, "score": 0.01}]
     monkeypatch.setattr("osint_pinboard.service.predict_locations", lambda path: model_points)
-    first = client.post(f"/api/photos/{photo['id']}/predict").json()["locations"][0]
+    first = client.post(f"/api/photos/{photo['id']}/predict-geoclip").json()["locations"][0]
     model_points[:] = [{"latitude": 48.8585, "longitude": 2.2945, "score": 0.02}]
-    second = client.post(f"/api/photos/{photo['id']}/predict").json()["locations"][0]
+    second = client.post(f"/api/photos/{photo['id']}/predict-geoclip").json()["locations"][0]
     unreviewed = app.state.board.store.get_location(clue["id"])
     assert unreviewed["evidence"]["nearest_model_candidate"]["location_id"] == second["id"]
     assert unreviewed["evidence"]["nearest_model_candidate"]["location_id"] != first["id"]
@@ -754,7 +755,7 @@ def test_model_reprediction_does_not_replace_reviewed_clue_evidence(api, monkeyp
                             json={"status": "confirmed"}).json()
     original_evidence = reviewed["evidence"]
     model_points[:] = [{"latitude": 48.85822222, "longitude": 2.2945, "score": 0.03}]
-    assert client.post(f"/api/photos/{photo['id']}/predict").status_code == 200
+    assert client.post(f"/api/photos/{photo['id']}/predict-geoclip").status_code == 200
     current = app.state.board.store.get_location(clue["id"])
     assert current["review_status"] == "confirmed"
     assert current["evidence"] == original_evidence
@@ -771,12 +772,12 @@ def test_model_failure_is_recorded_in_case_history(api, monkeypatch):
         raise RuntimeError("Model unavailable")
 
     monkeypatch.setattr("osint_pinboard.service.predict_locations", unavailable)
-    assert client.post(f"/api/photos/{photo['id']}/predict").status_code == 503
+    assert client.post(f"/api/photos/{photo['id']}/predict-geoclip").status_code == 503
     runs = client.get(f"/api/cases/{case_id}").json()["runs"]
-    assert len(runs) == 1
-    assert runs[0]["provider"] == "geoclip"
-    assert runs[0]["status"] == "error"
-    assert "Model unavailable" in runs[0]["message"]
+    geoclip_runs = [run for run in runs if run["provider"] == "geoclip"]
+    assert len(geoclip_runs) == 1
+    assert geoclip_runs[0]["status"] == "error"
+    assert "Model unavailable" in geoclip_runs[0]["message"]
 
 
 def test_visual_model_output_yields_bounded_reviewable_clues():
@@ -947,7 +948,7 @@ def test_named_building_yields_sourced_place_candidate_only_on_request(api, monk
     assert len(calls) == 1
     monkeypatch.setattr("osint_pinboard.service.predict_locations",
                         lambda path: [{"latitude": 48.8592, "longitude": 2.2932, "score": 0.01}])
-    predicted = client.post(f"/api/photos/{photo['id']}/predict").json()["locations"][0]
+    predicted = client.post(f"/api/photos/{photo['id']}/predict-geoclip").json()["locations"][0]
     updated = app.state.board.store.get_location(location["id"])
     assert updated["evidence"]["nearest_model_candidate"]["location_id"] == predicted["id"]
     reviewed = client.patch(f"/api/locations/{location['id']}/review",
@@ -1013,10 +1014,15 @@ def test_place_search_sends_only_reviewed_phrases(api, monkeypatch):
         return []
 
     monkeypatch.setattr("osint_pinboard.service.search_wikipedia_places", wiki_response)
+    monkeypatch.setattr("osint_pinboard.service.search_osm_places",
+                        lambda phrase: pytest.fail("Omitted sources must not query Photon"))
+    monkeypatch.setattr("osint_pinboard.service.search_bluesky_place_mentions",
+                        lambda phrase: pytest.fail("Omitted sources must not query Bluesky"))
     result = client.post(f"/api/photos/{photo['id']}/clues/search",
                          json={"phrases": ["The Eiffel tower"]})
     assert result.status_code == 200
     assert result.json()["phrases"] == calls == ["The Eiffel tower"]
+    assert result.json()["sources"] == ["wikipedia"]
     assert client.post(f"/api/photos/{photo['id']}/clues/search",
                        json={"phrases": ["invented place"]}).status_code == 422
     assert client.post(f"/api/photos/{photo['id']}/clues/search",
@@ -1037,8 +1043,9 @@ def test_visual_worker_failure_is_recorded(api, monkeypatch):
     assert client.post(f"/api/photos/{photo['id']}/inspect").status_code == 503
     snapshot = client.get(f"/api/cases/{case_id}").json()
     assert snapshot["visual_clues"] == []
-    assert snapshot["runs"][0]["provider"] == "florence2"
-    assert snapshot["runs"][0]["status"] == "error"
+    vision_runs = [run for run in snapshot["runs"] if run["provider"] == "florence2"]
+    assert len(vision_runs) == 1
+    assert vision_runs[0]["status"] == "error"
 
 
 def test_reanalysis_adds_later_ocr_without_losing_review(api, monkeypatch):
@@ -1095,10 +1102,10 @@ def test_photo_candidates_and_bundle(api, monkeypatch):
 
     monkeypatch.setattr("osint_pinboard.service.predict_locations",
                         lambda path: [{"latitude": 35.0, "longitude": 129.0, "score": 0.35}])
-    predicted = client.post(f"/api/photos/{photo['id']}/predict").json()
+    predicted = client.post(f"/api/photos/{photo['id']}/predict-geoclip").json()
     assert predicted["locations"][0]["method"] == "geoclip"
     assert predicted["locations"][0]["review_status"] == "unreviewed"
-    assert client.get(f"/api/cases/{case_id}").json()["runs"][0]["provider"] == "geoclip"
+    assert any(run["provider"] == "geoclip" for run in client.get(f"/api/cases/{case_id}").json()["runs"])
 
     bundle = client.get(f"/api/cases/{case_id}/bundle")
     assert bundle.status_code == 200

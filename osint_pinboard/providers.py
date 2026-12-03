@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import ipaddress
+import importlib.util
 import re
 import unicodedata
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 import httpx
 
@@ -22,10 +23,11 @@ class ProviderError(Exception):
 
 
 def fetch_json(url: str, max_bytes: int = MAX_RESPONSE, *, accept: str = "application/json",
-               empty_statuses: tuple[int, ...] = (404,)) -> Any:
+               empty_statuses: tuple[int, ...] = (404,), request_headers: dict[str, str] | None = None) -> Any:
     try:
         with httpx.Client(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=True,
-                          headers={"User-Agent": USER_AGENT, "Accept": accept}) as client:
+                          headers={"User-Agent": USER_AGENT, "Accept": accept,
+                                   **(request_headers or {})}) as client:
             with client.stream("GET", url) as response:
                 if response.status_code in empty_statuses:
                     return None
@@ -394,6 +396,85 @@ def bluesky_username(username: str) -> LookupResult:
     return LookupResult("bluesky_username", "ok", "Public Bluesky account found", (finding,))
 
 
+def indexed_social_available() -> bool:
+    return importlib.util.find_spec("ddgs") is not None
+
+
+def _indexed_profile_url(value: str, platform: str) -> tuple[str, str] | None:
+    """Accept account URLs only, never a post, search page, or lookalike host."""
+    try:
+        parsed = urlsplit(value)
+        invalid_authority = parsed.username or parsed.password or parsed.port not in (None, 443)
+    except ValueError:
+        return None
+    if parsed.scheme != "https" or invalid_authority:
+        return None
+    host = (parsed.hostname or "").lower()
+    parts = [part for part in parsed.path.split("/") if part]
+    if platform == "X" and host in {"x.com", "www.x.com", "twitter.com", "www.twitter.com"}:
+        if len(parts) == 1 and re.fullmatch(r"[A-Za-z0-9_]{1,15}", parts[0]) and parts[0].lower() not in {"i", "home", "search", "intent", "hashtag", "explore", "settings"}:
+            return f"https://x.com/{parts[0]}", parts[0]
+    if platform == "Instagram" and host in {"instagram.com", "www.instagram.com"}:
+        if len(parts) == 1 and re.fullmatch(r"[A-Za-z0-9._]{1,30}", parts[0]) and parts[0].lower() not in {"p", "reel", "stories", "explore", "accounts", "direct", "about"}:
+            return f"https://www.instagram.com/{parts[0]}/", parts[0]
+    if platform == "Facebook" and host in {"facebook.com", "www.facebook.com", "m.facebook.com"}:
+        if parsed.path == "/profile.php":
+            ids = parse_qs(parsed.query).get("id", [])
+            if len(ids) == 1 and re.fullmatch(r"\d{5,25}", ids[0]):
+                return f"https://www.facebook.com/profile.php?id={ids[0]}", ids[0]
+        if len(parts) == 3 and parts[0].lower() == "people" and re.fullmatch(r"[A-Za-z0-9._%-]{2,100}", parts[1]) and re.fullmatch(r"\d{5,25}", parts[2]):
+            return f"https://www.facebook.com/people/{parts[1]}/{parts[2]}/", parts[2]
+        if len(parts) == 1 and re.fullmatch(r"[A-Za-z0-9.]{5,50}", parts[0]) and parts[0].lower() not in {"search", "groups", "watch", "reel", "events", "marketplace", "profile.php", "pages", "photo.php"}:
+            return f"https://www.facebook.com/{parts[0]}", parts[0]
+    return None
+
+
+def indexed_social_people(name: str, platform: str) -> LookupResult:
+    """Search public web index for profile leads; no platform API or login."""
+    if platform not in {"X", "Instagram", "Facebook"}:
+        raise ValueError("Unsupported platform")
+    if not indexed_social_available():
+        raise ProviderError("Install ddgs for indexed profile search")
+    from ddgs import DDGS
+
+    site = {"X": "x.com", "Instagram": "instagram.com", "Facebook": "facebook.com"}[platform]
+    query = f'site:{site} "{name}"'
+    try:
+        results = DDGS(timeout=8).text(query, region="wt-wt", max_results=10)
+    except Exception as exc:
+        raise ProviderError(f"Web index search failed: {type(exc).__name__}") from exc
+    if not isinstance(results, list):
+        raise ProviderError("Unexpected web index response")
+    findings: list[Finding] = []
+    seen: set[str] = set()
+    escaped = re.escape(_name_key(name)).replace(r"\ ", r"\s+")
+    name_pattern = re.compile(rf"(?<!\w){escaped}(?!\w)", re.IGNORECASE)
+    for result in results[:10]:
+        if not isinstance(result, dict):
+            continue
+        title, value = result.get("title"), result.get("href")
+        if not isinstance(title, str) or not isinstance(value, str) or not name_pattern.search(_name_key(title)):
+            continue
+        profile = _indexed_profile_url(value, platform)
+        if profile is None or profile[0] in seen:
+            continue
+        seen.add(profile[0])
+        profile_url, handle = profile
+        findings.append(_finding(
+            "profile", profile_url, f"{platform}: @{handle}", "possible_profile_name_match",
+            "Web index (DDGS)", profile_url,
+            f"Indexed {platform} profile page title contains {name}; account owner is unverified",
+            {"platform": platform, "handle": handle, "indexed_title": title[:250],
+             "indexed_excerpt": str(result.get("body") or "")[:500],
+             "match_basis": "indexed_title_name", "identity_verified": False},
+        ))
+        if len(findings) == 5:
+            break
+    provider = f"{platform.lower()}_web_people"
+    return LookupResult(provider, "ok" if findings else "empty",
+                        f"{len(findings)} indexed {platform} profile leads", tuple(findings))
+
+
 PROVIDERS: dict[str, tuple[set[str], Callable[[str], LookupResult]]] = {
     "dns": ({"domain"}, dns),
     "rdap": ({"domain"}, rdap),
@@ -406,5 +487,8 @@ PROVIDERS: dict[str, tuple[set[str], Callable[[str], LookupResult]]] = {
     "openalex_people": ({"person"}, openalex_people),
     "github_people": ({"person"}, github_people),
     "bluesky_people": ({"person"}, bluesky_people),
+    "x_web_people": ({"person"}, lambda name: indexed_social_people(name, "X")),
+    "instagram_web_people": ({"person"}, lambda name: indexed_social_people(name, "Instagram")),
+    "facebook_web_people": ({"person"}, lambda name: indexed_social_people(name, "Facebook")),
     "bluesky_username": ({"username"}, bluesky_username),
 }

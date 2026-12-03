@@ -1,4 +1,4 @@
-"""Isolated optional PLONK inference; run only with explicit research configuration."""
+"""Isolated PLONK inference for the default photo location analysis."""
 
 from __future__ import annotations
 

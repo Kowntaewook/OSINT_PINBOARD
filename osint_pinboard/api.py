@@ -118,6 +118,12 @@ class ReviewIn(BaseModel):
 
 class PlacePhraseSelection(BaseModel):
     phrases: list[str] = Field(min_length=1, max_length=5)
+    sources: list[str] = Field(default_factory=lambda: ["wikipedia"])
+
+
+class StreetReferenceIn(BaseModel):
+    location_id: str
+    radius_km: float = Field(default=2.0, ge=0.2, le=10)
 
 
 class LinkIn(BaseModel):
@@ -339,6 +345,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def predict(photo_id: str):
         return board.predict_photo(photo_id)
 
+    @app.post("/api/photos/{photo_id}/predict-geoclip", dependencies=protected)
+    def predict_geoclip(photo_id: str):
+        return board.predict_geoclip_photo(photo_id)
+
     @app.post("/api/photos/{photo_id}/predict-plonk", dependencies=protected)
     def predict_plonk(photo_id: str):
         return board.predict_plonk_photo(photo_id)
@@ -365,7 +375,12 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
     @app.post("/api/photos/{photo_id}/clues/search", dependencies=protected)
     def search_photo_clues(photo_id: str, body: PlacePhraseSelection | None = None):
-        return board.search_photo_clues(photo_id, body.phrases if body else None)
+        return board.search_photo_clues(photo_id, body.phrases if body else None,
+                                        body.sources if body else None)
+
+    @app.post("/api/photos/{photo_id}/street-references", dependencies=protected)
+    def street_references(photo_id: str, body: StreetReferenceIn):
+        return board.search_street_references(photo_id, body.location_id, body.radius_km)
 
     @app.post("/api/photos/{photo_id}/locations", dependencies=protected, status_code=201)
     def add_location(photo_id: str, body: LocationIn):

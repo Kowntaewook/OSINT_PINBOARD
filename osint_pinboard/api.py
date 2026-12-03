@@ -1,0 +1,219 @@
+from __future__ import annotations
+
+import hmac
+import tempfile
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
+
+from . import __version__
+from .photos import MAX_PHOTO_BYTES
+from .providers import PROVIDERS
+from .service import Pinboard
+
+
+class CaseIn(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    notes: str = ""
+
+
+class CasePatch(BaseModel):
+    title: str | None = None
+    notes: str | None = None
+
+
+class EntityIn(BaseModel):
+    type: str
+    value: str
+    label: str | None = None
+    source_url: str | None = None
+
+
+class LookupIn(BaseModel):
+    value: str
+    type: str | None = None
+    sources: list[str] | None = None
+
+
+class ReviewIn(BaseModel):
+    status: str
+
+
+class LinkIn(BaseModel):
+    source_id: str
+    target_id: str
+    relation: str
+
+
+class ObservationIn(BaseModel):
+    source: str = "manual"
+    claim: str
+    source_url: str | None = None
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class LocationIn(BaseModel):
+    latitude: float
+    longitude: float
+    label: str = ""
+    evidence: dict[str, Any] = Field(default_factory=dict)
+
+
+def create_app(data_dir: Path | None = None) -> FastAPI:
+    board = Pinboard(data_dir)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        board.close()
+
+    app = FastAPI(title="OSINT Pinboard API", version=__version__, lifespan=lifespan)
+    app.state.board = board
+
+    def auth(authorization: str = Header(default="")) -> None:
+        expected = "Bearer " + board.api_token
+        if not hmac.compare_digest(authorization, expected):
+            raise HTTPException(401, "Provide the local API token as a Bearer token")
+
+    protected = [Depends(auth)]
+
+    @app.exception_handler(KeyError)
+    async def missing(_, exc: KeyError):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"detail": str(exc).strip("'\"")}, status_code=404)
+
+    @app.exception_handler(ValueError)
+    async def invalid(_, exc: ValueError):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    @app.exception_handler(RuntimeError)
+    async def unavailable(_, exc: RuntimeError):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"detail": str(exc)}, status_code=503)
+
+    @app.get("/api/health")
+    def health():
+        return {"ok": True, "version": __version__}
+
+    @app.get("/api/capabilities", dependencies=protected)
+    def capabilities():
+        return board.capabilities()
+
+    @app.get("/api/sources", dependencies=protected)
+    def sources():
+        return {name: sorted(types) for name, (types, _) in PROVIDERS.items()}
+
+    @app.get("/api/cases", dependencies=protected)
+    def cases():
+        return board.store.list_cases()
+
+    @app.post("/api/cases", dependencies=protected, status_code=201)
+    def create_case(body: CaseIn):
+        return board.store.create_case(body.title, body.notes)
+
+    @app.get("/api/cases/{case_id}", dependencies=protected)
+    def get_case(case_id: str):
+        return board.snapshot(case_id)
+
+    @app.patch("/api/cases/{case_id}", dependencies=protected)
+    def update_case(case_id: str, body: CasePatch):
+        return board.store.update_case(case_id, body.title, body.notes)
+
+    @app.delete("/api/cases/{case_id}", dependencies=protected)
+    def delete_case(case_id: str):
+        board.delete_case(case_id)
+        return {"ok": True}
+
+    @app.post("/api/cases/{case_id}/entities", dependencies=protected, status_code=201)
+    def add_entity(case_id: str, body: EntityIn):
+        return board.add_entity(case_id, body.type, body.value, body.label, body.source_url)
+
+    @app.patch("/api/entities/{entity_id}/review", dependencies=protected)
+    def review_entity(entity_id: str, body: ReviewIn):
+        return board.store.set_entity_review(entity_id, body.status)
+
+    @app.delete("/api/entities/{entity_id}", dependencies=protected)
+    def delete_entity(entity_id: str):
+        board.store.delete_entity(entity_id)
+        return {"ok": True}
+
+    @app.post("/api/cases/{case_id}/entities/{entity_id}/observations", dependencies=protected,
+              status_code=201)
+    def add_observation(case_id: str, entity_id: str, body: ObservationIn):
+        if not body.source.strip() or not body.claim.strip():
+            raise ValueError("Source and claim are required")
+        return board.store.add_observation(case_id, entity_id, body.source.strip(),
+                                           body.claim.strip(), body.source_url, body.data)
+
+    @app.post("/api/cases/{case_id}/links", dependencies=protected, status_code=201)
+    def add_link(case_id: str, body: LinkIn):
+        return board.store.add_link(case_id, body.source_id, body.target_id, body.relation)
+
+    @app.delete("/api/links/{link_id}", dependencies=protected)
+    def delete_link(link_id: str):
+        board.store.delete_link(link_id)
+        return {"ok": True}
+
+    @app.post("/api/cases/{case_id}/lookup", dependencies=protected)
+    def lookup(case_id: str, body: LookupIn):
+        return board.lookup(case_id, body.value, body.type, body.sources)
+
+    @app.post("/api/cases/{case_id}/photos", dependencies=protected, status_code=201)
+    async def add_photo(case_id: str, file: UploadFile = File(...)):
+        data = await file.read(MAX_PHOTO_BYTES + 1)
+        await file.close()
+        return board.add_photo(case_id, file.filename or "photo", data)
+
+    @app.get("/api/photos/{photo_id}", dependencies=protected)
+    def get_photo(photo_id: str):
+        photo = board.store.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        return photo
+
+    @app.get("/api/photos/{photo_id}/file", dependencies=protected)
+    def photo_file(photo_id: str):
+        photo = board.store.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        return FileResponse(board.photo_path(photo_id), media_type=photo["mime"],
+                            filename=photo["original_name"])
+
+    @app.delete("/api/photos/{photo_id}", dependencies=protected)
+    def delete_photo(photo_id: str):
+        board.delete_photo(photo_id)
+        return {"ok": True}
+
+    @app.post("/api/photos/{photo_id}/predict", dependencies=protected)
+    def predict(photo_id: str):
+        return board.predict_photo(photo_id)
+
+    @app.post("/api/photos/{photo_id}/locations", dependencies=protected, status_code=201)
+    def add_location(photo_id: str, body: LocationIn):
+        return board.store.add_location(photo_id, body.latitude, body.longitude,
+                                        "manual", body.label, evidence=body.evidence)
+
+    @app.patch("/api/locations/{location_id}/review", dependencies=protected)
+    def review_location(location_id: str, body: ReviewIn):
+        return board.store.set_location_review(location_id, body.status)
+
+    @app.get("/api/cases/{case_id}/bundle", dependencies=protected)
+    def bundle(case_id: str):
+        with tempfile.NamedTemporaryFile(suffix=".zip", dir=board.store.root, delete=False) as handle:
+            destination = Path(handle.name)
+        try:
+            board.export_bundle(case_id, destination)
+        except BaseException:
+            destination.unlink(missing_ok=True)
+            raise
+        return FileResponse(destination, media_type="application/zip",
+                            filename=f"osint-pinboard-{case_id[:8]}.zip",
+                            background=BackgroundTask(destination.unlink, missing_ok=True))
+
+    return app

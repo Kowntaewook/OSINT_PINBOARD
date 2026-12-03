@@ -1,0 +1,201 @@
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from .photos import MAX_PHOTO_BYTES
+from .providers import PROVIDERS
+from .service import Pinboard
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="pinboard", description="Local OSINT case and photo evidence backend")
+    p.add_argument("--data-dir", type=Path, help="Data directory (default: OSINT_PINBOARD_DATA or ~/.local/share/osint-pinboard)")
+    commands = p.add_subparsers(dest="command", required=True)
+    commands.add_parser("capabilities", help="Show local photo-analysis capabilities")
+    commands.add_parser("sources", help="List external lookup sources")
+    commands.add_parser("token", help="Print the local REST API token")
+
+    case = commands.add_parser("case", help="Manage investigation cases").add_subparsers(dest="action", required=True)
+    case.add_parser("list")
+    create = case.add_parser("create")
+    create.add_argument("title")
+    create.add_argument("--notes", default="")
+    show = case.add_parser("show")
+    show.add_argument("case_id")
+    update = case.add_parser("update")
+    update.add_argument("case_id")
+    update.add_argument("--title")
+    update.add_argument("--notes")
+    delete = case.add_parser("delete")
+    delete.add_argument("case_id")
+
+    lookup = commands.add_parser("lookup", help="Run selected public-source lookups")
+    lookup.add_argument("case_id")
+    lookup.add_argument("value")
+    lookup.add_argument("--type", choices=["domain", "ip", "email", "username"])
+    lookup.add_argument("--source", action="append", dest="sources")
+
+    entity = commands.add_parser("entity", help="Record or review evidence entities").add_subparsers(dest="action", required=True)
+    add = entity.add_parser("add")
+    add.add_argument("case_id")
+    add.add_argument("type")
+    add.add_argument("value")
+    add.add_argument("--label")
+    add.add_argument("--source-url")
+    review = entity.add_parser("review")
+    review.add_argument("entity_id")
+    review.add_argument("status", choices=["unreviewed", "confirmed", "rejected"])
+    delete = entity.add_parser("delete")
+    delete.add_argument("entity_id")
+
+    link = commands.add_parser("link", help="Link two entities in a case")
+    link.add_argument("case_id")
+    link.add_argument("source_id")
+    link.add_argument("target_id")
+    link.add_argument("relation")
+
+    unlink = commands.add_parser("unlink", help="Remove a link")
+    unlink.add_argument("link_id")
+
+    observe = commands.add_parser("observe", help="Record a sourced claim on an entity")
+    observe.add_argument("case_id")
+    observe.add_argument("entity_id")
+    observe.add_argument("claim")
+    observe.add_argument("--source", default="manual")
+    observe.add_argument("--source-url")
+
+    photo = commands.add_parser("photo", help="Import or analyze a photo").add_subparsers(dest="action", required=True)
+    add = photo.add_parser("add")
+    add.add_argument("case_id")
+    add.add_argument("path", type=Path)
+    show = photo.add_parser("show")
+    show.add_argument("photo_id")
+    predict = photo.add_parser("predict")
+    predict.add_argument("photo_id")
+    delete = photo.add_parser("delete")
+    delete.add_argument("photo_id")
+
+    location = commands.add_parser("location", help="Add or review a photo location")
+    location = location.add_subparsers(dest="action", required=True)
+    add = location.add_parser("add")
+    add.add_argument("photo_id")
+    add.add_argument("latitude", type=float)
+    add.add_argument("longitude", type=float)
+    add.add_argument("--label", default="")
+    add.add_argument("--evidence", default="")
+    review = location.add_parser("review")
+    review.add_argument("location_id")
+    review.add_argument("status", choices=["unreviewed", "confirmed", "rejected"])
+
+    export = commands.add_parser("export", help="Export a case as JSON or ZIP with photos")
+    export.add_argument("case_id")
+    export.add_argument("destination", type=Path)
+
+    serve = commands.add_parser("serve", help="Start the loopback REST API")
+    serve.add_argument("--port", type=int, default=8787)
+    return p
+
+
+def _print(value: Any) -> None:
+    print(json.dumps(value, ensure_ascii=False, indent=2))
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    board = Pinboard(args.data_dir)
+    try:
+        if args.command == "capabilities":
+            result = board.capabilities()
+        elif args.command == "sources":
+            result = {name: sorted(types) for name, (types, _) in PROVIDERS.items()}
+        elif args.command == "token":
+            result = {"token": board.api_token}
+        elif args.command == "case":
+            if args.action == "list":
+                result = board.store.list_cases()
+            elif args.action == "create":
+                result = board.store.create_case(args.title, args.notes)
+            elif args.action == "show":
+                result = board.snapshot(args.case_id)
+            elif args.action == "update":
+                result = board.store.update_case(args.case_id, args.title, args.notes)
+            else:
+                board.delete_case(args.case_id)
+                result = {"ok": True}
+        elif args.command == "lookup":
+            result = board.lookup(args.case_id, args.value, args.type, args.sources)
+        elif args.command == "entity":
+            if args.action == "add":
+                result = board.add_entity(args.case_id, args.type, args.value, args.label, args.source_url)
+            elif args.action == "review":
+                result = board.store.set_entity_review(args.entity_id, args.status)
+            else:
+                board.store.delete_entity(args.entity_id)
+                result = {"ok": True}
+        elif args.command == "link":
+            result = board.store.add_link(args.case_id, args.source_id, args.target_id, args.relation)
+        elif args.command == "unlink":
+            board.store.delete_link(args.link_id)
+            result = {"ok": True}
+        elif args.command == "observe":
+            if not args.source.strip() or not args.claim.strip():
+                raise ValueError("Source and claim are required")
+            result = board.store.add_observation(args.case_id, args.entity_id,
+                                                 args.source.strip(), args.claim.strip(), args.source_url)
+        elif args.command == "photo":
+            if args.action == "add":
+                if args.path.stat().st_size > MAX_PHOTO_BYTES:
+                    raise ValueError(f"Photo exceeds {MAX_PHOTO_BYTES // (1024 * 1024)} MB limit")
+                data = args.path.read_bytes()
+                result = board.add_photo(args.case_id, args.path.name, data)
+            elif args.action == "show":
+                result = board.store.get_photo(args.photo_id)
+                if result is None:
+                    raise KeyError("Photo not found")
+            elif args.action == "predict":
+                result = board.predict_photo(args.photo_id)
+            else:
+                board.delete_photo(args.photo_id)
+                result = {"ok": True}
+        elif args.command == "location":
+            if args.action == "add":
+                result = board.store.add_location(args.photo_id, args.latitude, args.longitude,
+                                                  "manual", args.label,
+                                                  evidence={"note": args.evidence} if args.evidence else {})
+            else:
+                result = board.store.set_location_review(args.location_id, args.status)
+        elif args.command == "export":
+            if args.destination.suffix.lower() == ".json":
+                args.destination.parent.mkdir(parents=True, exist_ok=True)
+                args.destination.write_text(json.dumps(board.snapshot(args.case_id), ensure_ascii=False,
+                                                       indent=2), encoding="utf-8")
+            else:
+                board.export_bundle(args.case_id, args.destination)
+            result = {"path": str(args.destination.resolve())}
+        elif args.command == "serve":
+            if not 1 <= args.port <= 65535:
+                raise ValueError("Port must be 1–65535")
+            import uvicorn
+            from .api import create_app
+            board.close()
+            print(f"API token: pinboard --data-dir {args.data_dir or board.store.root} token", file=sys.stderr)
+            uvicorn.run(create_app(args.data_dir), host="127.0.0.1", port=args.port)
+            return 0
+        else:
+            raise ValueError("Unknown command")
+        _print(result)
+        return 0
+    except (ValueError, KeyError, OSError, RuntimeError) as exc:
+        print(f"pinboard: {str(exc).strip(chr(39))}", file=sys.stderr)
+        return 1
+    finally:
+        if args.command != "serve":
+            board.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

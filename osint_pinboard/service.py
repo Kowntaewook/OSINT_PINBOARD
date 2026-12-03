@@ -1,0 +1,198 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from . import __version__
+from .db import Store, now
+from .photos import MAX_PHOTO_BYTES, analyze_photo, geoclip_available, image_type, predict_locations, validate_photo
+from .providers import PROVIDERS
+from .subjects import detect, normalize
+from .types import LookupResult
+
+
+def default_data_dir() -> Path:
+    return Path(os.environ.get("OSINT_PINBOARD_DATA", "~/.local/share/osint-pinboard")).expanduser()
+
+
+def _token(root: Path) -> str:
+    token_file = root / "api_token"
+    if not token_file.exists():
+        try:
+            fd = os.open(token_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(secrets.token_urlsafe(32))
+        except FileExistsError:
+            pass
+    return token_file.read_text(encoding="utf-8").strip()
+
+
+class Pinboard:
+    def __init__(self, data_dir: Path | None = None):
+        self.store = Store(data_dir or default_data_dir())
+        self.api_token = _token(self.store.root)
+
+    def close(self) -> None:
+        self.store.close()
+
+    def capabilities(self) -> dict[str, Any]:
+        return {"version": __version__, "data_dir": str(self.store.root),
+                "exiftool": bool(shutil.which("exiftool")),
+                "tesseract": bool(shutil.which("tesseract")),
+                "geoclip": geoclip_available()}
+
+    def add_entity(self, case_id: str, kind: str, value: str, label: str | None = None,
+                   source_url: str | None = None) -> dict[str, Any]:
+        canonical, normalized = normalize(kind, value)
+        entity = self.store.upsert_entity(case_id, kind, canonical, normalized, label)
+        self.store.add_observation(case_id, entity["id"], "manual", "Added by investigator", source_url)
+        return entity
+
+    def lookup(self, case_id: str, value: str, kind: str | None = None,
+               sources: list[str] | None = None) -> dict[str, Any]:
+        kind = kind or detect(value)
+        if kind not in {"domain", "ip", "email", "username"}:
+            raise ValueError("Lookup supports domain, ip, email and username")
+        canonical, normalized = normalize(kind, value)
+        names = sources or [name for name, (kinds, _) in PROVIDERS.items() if kind in kinds]
+        if not names or any(name not in PROVIDERS or kind not in PROVIDERS[name][0] for name in names):
+            raise ValueError("Unknown or inapplicable source")
+        subject = self.store.upsert_entity(case_id, kind, canonical, normalized)
+        results: dict[str, dict[str, Any]] = {}
+
+        def run(name: str) -> tuple[LookupResult, str]:
+            started = now()
+            try:
+                result = PROVIDERS[name][1](canonical)
+            except Exception as exc:
+                result = LookupResult(name, "error", f"{type(exc).__name__}: {exc}")
+            return result, started
+
+        with ThreadPoolExecutor(max_workers=min(4, len(names))) as pool:
+            future_names = {pool.submit(run, name): name for name in names}
+            for future in as_completed(future_names):
+                name = future_names[future]
+                result, started = future.result()
+                saved = 0
+                if result.status == "ok":
+                    for finding in result.findings:
+                        try:
+                            found_value, found_normalized = normalize(finding.type, finding.value)
+                            entity = self.store.upsert_entity(case_id, finding.type, found_value,
+                                                              found_normalized, finding.label)
+                            self.store.add_observation(case_id, entity["id"], finding.source,
+                                                       finding.claim, finding.source_url, finding.data)
+                            if entity["id"] != subject["id"]:
+                                self.store.add_link(case_id, subject["id"], entity["id"], finding.relation)
+                            saved += 1
+                        except (ValueError, KeyError):
+                            continue
+                self.store.add_run(case_id, subject["id"], name, result.status,
+                                   f"{result.message}; {saved} saved", started)
+                results[name] = {"status": result.status, "message": result.message, "saved": saved}
+        return {"subject": subject, "sources": {name: results[name] for name in names}}
+
+    def add_photo(self, case_id: str, filename: str, data: bytes) -> dict[str, Any]:
+        self.store.require_case(case_id)
+        if not data or len(data) > MAX_PHOTO_BYTES:
+            raise ValueError(f"Photo must be 1–{MAX_PHOTO_BYTES // (1024 * 1024)} MB")
+        mime, ext = image_type(data)
+        digest = hashlib.sha256(data).hexdigest()
+        existing = self.store.find_photo(case_id, digest)
+        if existing:
+            return existing
+        safe_name = Path(filename).name[:255] or "photo" + ext
+        stored_name = secrets.token_hex(16) + ext
+        path = self.store.uploads / stored_name
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        photo: dict[str, Any] | None = None
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+            validate_photo(path, mime)
+            analysis = analyze_photo(path)
+            entity = self.store.upsert_entity(case_id, "photo", digest, digest,
+                                              safe_name, {"mime": mime, "sha256": digest})
+            photo = self.store.add_photo(case_id, entity["id"], safe_name, stored_name, mime,
+                                         len(data), digest, analysis.metadata,
+                                         analysis.ocr_text, analysis.ocr_status)
+            self.store.add_observation(case_id, entity["id"], "local_file",
+                                       "Photo imported", None,
+                                       {"sha256": digest, "original_name": safe_name, "size": len(data)})
+            if analysis.metadata:
+                self.store.add_observation(case_id, entity["id"], "metadata",
+                                           "Embedded photo metadata", None, analysis.metadata)
+            if analysis.ocr_text:
+                self.store.add_observation(case_id, entity["id"], "tesseract",
+                                           "Text detected in photo", None,
+                                           {"text": analysis.ocr_text, "status": analysis.ocr_status})
+            if analysis.gps:
+                self.store.add_location(photo["id"], *analysis.gps, method="exif",
+                                        label="Embedded GPS", evidence={"source": "image metadata"})
+            return photo
+        except BaseException:
+            if photo is not None:
+                self.store.delete_photo(photo["id"])
+            path.unlink(missing_ok=True)
+            raise
+
+    def predict_photo(self, photo_id: str) -> dict[str, Any]:
+        photo = self.store.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        points = predict_locations(self.photo_path(photo_id))
+        locations = []
+        for point in points[:5]:
+            score = point.get("score")
+            locations.append(self.store.add_location(
+                photo_id, float(point["latitude"]), float(point["longitude"]),
+                method="geoclip", label="GeoCLIP candidate",
+                score=score if score is not None and 0 <= score <= 1 else None,
+                evidence={"model": "GeoCLIP", "raw_score": score, "note": "Ranking signal, not verified probability"},
+            ))
+        self.store.add_run(photo["case_id"], photo["entity_id"], "geoclip", "ok",
+                           f"{len(locations)} candidates", now())
+        return {"photo_id": photo_id, "locations": locations}
+
+    def photo_path(self, photo_id: str) -> Path:
+        photo = self.store.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        name = photo["stored_name"]
+        if not re.fullmatch(r"[a-f0-9]{32}\.(jpg|png|webp|tif|heic)", name):
+            raise ValueError("Invalid stored photo name")
+        path = self.store.uploads / name
+        if not path.is_file():
+            raise FileNotFoundError("Photo file missing")
+        return path
+
+    def delete_photo(self, photo_id: str) -> None:
+        name = self.store.delete_photo(photo_id)
+        (self.store.uploads / name).unlink(missing_ok=True)
+
+    def delete_case(self, case_id: str) -> None:
+        names = self.store.delete_case(case_id)
+        for name in names:
+            (self.store.uploads / name).unlink(missing_ok=True)
+
+    def snapshot(self, case_id: str) -> dict[str, Any]:
+        return {"schema_version": 1, "exported_at": now(), **self.store.snapshot(case_id)}
+
+    def export_bundle(self, case_id: str, destination: Path) -> Path:
+        snapshot = self.snapshot(case_id)
+        destination = Path(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with ZipFile(destination, "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr("manifest.json", json.dumps(snapshot, ensure_ascii=False, indent=2))
+            for photo in snapshot["photos"]:
+                path = self.photo_path(photo["id"])
+                archive.write(path, f"photos/{photo['stored_name']}")
+        return destination

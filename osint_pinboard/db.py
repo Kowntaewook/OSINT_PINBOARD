@@ -1,0 +1,341 @@
+from __future__ import annotations
+
+import json
+import math
+import sqlite3
+import threading
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterator
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex
+
+
+def decode(row: sqlite3.Row | None, *json_fields: str) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    item = dict(row)
+    for name in json_fields:
+        item[name] = json.loads(item[name] or "{}")
+    return item
+
+
+class Store:
+    """SQLite persistence shared by CLI and API. All writes are serialized."""
+
+    def __init__(self, root: Path):
+        self.root = Path(root).expanduser().resolve()
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.uploads = self.root / "uploads"
+        self.uploads.mkdir(exist_ok=True, mode=0o700)
+        self.lock = threading.RLock()
+        self.conn = sqlite3.connect(self.root / "pinboard.sqlite3", check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        with self.lock:
+            self.conn.execute("PRAGMA foreign_keys=ON")
+            self.conn.execute("PRAGMA journal_mode=WAL")
+            self.conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS cases (
+                    id TEXT PRIMARY KEY, title TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS entities (
+                    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+                    type TEXT NOT NULL, value TEXT NOT NULL, normalized_value TEXT NOT NULL,
+                    label TEXT NOT NULL, attributes TEXT NOT NULL DEFAULT '{}',
+                    review_status TEXT NOT NULL DEFAULT 'unreviewed', created_at TEXT NOT NULL,
+                    UNIQUE(case_id, type, normalized_value)
+                );
+                CREATE INDEX IF NOT EXISTS entities_case ON entities(case_id);
+                CREATE TABLE IF NOT EXISTS observations (
+                    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+                    entity_id TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+                    source TEXT NOT NULL, source_url TEXT, claim TEXT NOT NULL,
+                    data TEXT NOT NULL DEFAULT '{}', captured_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS observations_entity ON observations(entity_id);
+                CREATE TABLE IF NOT EXISTS links (
+                    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+                    source_id TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+                    target_id TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+                    relation TEXT NOT NULL, created_at TEXT NOT NULL,
+                    UNIQUE(case_id, source_id, target_id, relation)
+                );
+                CREATE TABLE IF NOT EXISTS photos (
+                    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+                    entity_id TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+                    original_name TEXT NOT NULL, stored_name TEXT NOT NULL, mime TEXT NOT NULL,
+                    size INTEGER NOT NULL, sha256 TEXT NOT NULL, metadata TEXT NOT NULL DEFAULT '{}',
+                    ocr_text TEXT NOT NULL DEFAULT '', ocr_status TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL, UNIQUE(case_id, sha256)
+                );
+                CREATE TABLE IF NOT EXISTS locations (
+                    id TEXT PRIMARY KEY, photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+                    latitude REAL NOT NULL, longitude REAL NOT NULL, label TEXT NOT NULL DEFAULT '',
+                    method TEXT NOT NULL, score REAL, evidence TEXT NOT NULL DEFAULT '{}',
+                    review_status TEXT NOT NULL DEFAULT 'unreviewed', created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS locations_photo ON locations(photo_id);
+                CREATE TABLE IF NOT EXISTS runs (
+                    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+                    subject_id TEXT REFERENCES entities(id) ON DELETE SET NULL,
+                    provider TEXT NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL,
+                    started_at TEXT NOT NULL, finished_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS runs_case ON runs(case_id);
+                """
+            )
+            self.conn.commit()
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        with self.lock:
+            try:
+                yield self.conn
+                self.conn.commit()
+            except BaseException:
+                self.conn.rollback()
+                raise
+
+    def close(self) -> None:
+        with self.lock:
+            self.conn.close()
+
+    def create_case(self, title: str, notes: str = "") -> dict[str, Any]:
+        title = title.strip()
+        if not title or len(title) > 160:
+            raise ValueError("Case title must be 1–160 characters")
+        case_id, timestamp = new_id(), now()
+        with self.transaction() as db:
+            db.execute("INSERT INTO cases VALUES (?,?,?,?,?)", (case_id, title, notes[:20000], timestamp, timestamp))
+        return self.get_case(case_id)  # type: ignore[return-value]
+
+    def list_cases(self) -> list[dict[str, Any]]:
+        with self.lock:
+            rows = self.conn.execute("SELECT * FROM cases ORDER BY updated_at DESC").fetchall()
+        return [dict(row) for row in rows]
+
+    def get_case(self, case_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM cases WHERE id=?", (case_id,)).fetchone()
+        return dict(row) if row else None
+
+    def require_case(self, case_id: str) -> dict[str, Any]:
+        case = self.get_case(case_id)
+        if case is None:
+            raise KeyError("Case not found")
+        return case
+
+    def update_case(self, case_id: str, title: str | None = None, notes: str | None = None) -> dict[str, Any]:
+        self.require_case(case_id)
+        if title is not None and (not title.strip() or len(title.strip()) > 160):
+            raise ValueError("Case title must be 1–160 characters")
+        with self.transaction() as db:
+            if title is not None:
+                db.execute("UPDATE cases SET title=? WHERE id=?", (title.strip(), case_id))
+            if notes is not None:
+                db.execute("UPDATE cases SET notes=? WHERE id=?", (notes[:20000], case_id))
+            db.execute("UPDATE cases SET updated_at=? WHERE id=?", (now(), case_id))
+        return self.get_case(case_id)  # type: ignore[return-value]
+
+    def delete_case(self, case_id: str) -> list[str]:
+        self.require_case(case_id)
+        with self.transaction() as db:
+            names = [row[0] for row in db.execute("SELECT stored_name FROM photos WHERE case_id=?", (case_id,))]
+            db.execute("DELETE FROM cases WHERE id=?", (case_id,))
+        return names
+
+    def touch(self, case_id: str) -> None:
+        with self.transaction() as db:
+            db.execute("UPDATE cases SET updated_at=? WHERE id=?", (now(), case_id))
+
+    def upsert_entity(self, case_id: str, type: str, value: str, normalized: str,
+                      label: str | None = None, attributes: dict[str, Any] | None = None) -> dict[str, Any]:
+        self.require_case(case_id)
+        entity_id = new_id()
+        with self.transaction() as db:
+            db.execute(
+                "INSERT OR IGNORE INTO entities(id,case_id,type,value,normalized_value,label,attributes,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (entity_id, case_id, type, value, normalized, label or value,
+                 json.dumps(attributes or {}, ensure_ascii=False), now()),
+            )
+            row = db.execute("SELECT * FROM entities WHERE case_id=? AND type=? AND normalized_value=?",
+                             (case_id, type, normalized)).fetchone()
+        self.touch(case_id)
+        return decode(row, "attributes")  # type: ignore[return-value]
+
+    def get_entity(self, entity_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM entities WHERE id=?", (entity_id,)).fetchone()
+        return decode(row, "attributes")
+
+    def set_entity_review(self, entity_id: str, status: str) -> dict[str, Any]:
+        if status not in {"unreviewed", "confirmed", "rejected"}:
+            raise ValueError("Invalid review status")
+        entity = self.get_entity(entity_id)
+        if not entity:
+            raise KeyError("Entity not found")
+        with self.transaction() as db:
+            db.execute("UPDATE entities SET review_status=? WHERE id=?", (status, entity_id))
+        self.touch(entity["case_id"])
+        return self.get_entity(entity_id)  # type: ignore[return-value]
+
+    def delete_entity(self, entity_id: str) -> None:
+        entity = self.get_entity(entity_id)
+        if not entity:
+            raise KeyError("Entity not found")
+        if entity["type"] == "photo":
+            raise ValueError("Delete the photo using the photo endpoint")
+        with self.transaction() as db:
+            db.execute("DELETE FROM entities WHERE id=?", (entity_id,))
+        self.touch(entity["case_id"])
+
+    def add_observation(self, case_id: str, entity_id: str, source: str, claim: str,
+                        source_url: str | None = None, data: dict[str, Any] | None = None) -> dict[str, Any]:
+        entity = self.get_entity(entity_id)
+        if not entity or entity["case_id"] != case_id:
+            raise KeyError("Entity not found in case")
+        observation_id = new_id()
+        with self.transaction() as db:
+            db.execute("INSERT INTO observations VALUES (?,?,?,?,?,?,?,?)",
+                       (observation_id, case_id, entity_id, source, source_url, claim,
+                        json.dumps(data or {}, ensure_ascii=False), now()))
+            row = db.execute("SELECT * FROM observations WHERE id=?", (observation_id,)).fetchone()
+        self.touch(case_id)
+        return decode(row, "data")  # type: ignore[return-value]
+
+    def add_link(self, case_id: str, source_id: str, target_id: str, relation: str) -> dict[str, Any]:
+        if source_id == target_id:
+            raise ValueError("An entity cannot link to itself")
+        if not relation.strip() or len(relation) > 120:
+            raise ValueError("Relation must be 1–120 characters")
+        for entity_id in (source_id, target_id):
+            entity = self.get_entity(entity_id)
+            if not entity or entity["case_id"] != case_id:
+                raise KeyError("Entity not found in case")
+        link_id = new_id()
+        with self.transaction() as db:
+            db.execute("INSERT OR IGNORE INTO links VALUES (?,?,?,?,?,?)",
+                       (link_id, case_id, source_id, target_id, relation.strip(), now()))
+            row = db.execute("SELECT * FROM links WHERE case_id=? AND source_id=? AND target_id=? AND relation=?",
+                             (case_id, source_id, target_id, relation.strip())).fetchone()
+        self.touch(case_id)
+        return dict(row)
+
+    def delete_link(self, link_id: str) -> None:
+        with self.transaction() as db:
+            row = db.execute("SELECT case_id FROM links WHERE id=?", (link_id,)).fetchone()
+            if not row:
+                raise KeyError("Link not found")
+            db.execute("DELETE FROM links WHERE id=?", (link_id,))
+        self.touch(row["case_id"])
+
+    def add_photo(self, case_id: str, entity_id: str, original_name: str, stored_name: str,
+                  mime: str, size: int, sha256: str, metadata: dict[str, Any],
+                  ocr_text: str, ocr_status: str) -> dict[str, Any]:
+        photo_id = new_id()
+        with self.transaction() as db:
+            db.execute("INSERT INTO photos VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (photo_id, case_id, entity_id, original_name, stored_name, mime,
+                        size, sha256, json.dumps(metadata, ensure_ascii=False),
+                        ocr_text, ocr_status, now()))
+            row = db.execute("SELECT * FROM photos WHERE id=?", (photo_id,)).fetchone()
+        self.touch(case_id)
+        return decode(row, "metadata")  # type: ignore[return-value]
+
+    def find_photo(self, case_id: str, sha256: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM photos WHERE case_id=? AND sha256=?", (case_id, sha256)).fetchone()
+        return decode(row, "metadata")
+
+    def get_photo(self, photo_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM photos WHERE id=?", (photo_id,)).fetchone()
+        return decode(row, "metadata")
+
+    def delete_photo(self, photo_id: str) -> str:
+        photo = self.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        with self.transaction() as db:
+            db.execute("DELETE FROM entities WHERE id=?", (photo["entity_id"],))
+        self.touch(photo["case_id"])
+        return photo["stored_name"]
+
+    def add_location(self, photo_id: str, latitude: float, longitude: float, method: str,
+                     label: str = "", score: float | None = None,
+                     evidence: dict[str, Any] | None = None) -> dict[str, Any]:
+        photo = self.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        if not (math.isfinite(latitude) and math.isfinite(longitude) and
+                -90 <= latitude <= 90 and -180 <= longitude <= 180):
+            raise ValueError("Coordinates out of range")
+        if score is not None and not (math.isfinite(score) and 0 <= score <= 1):
+            raise ValueError("Score must be between 0 and 1")
+        if method not in {"exif", "geoclip", "manual"}:
+            raise ValueError("Invalid location method")
+        location_id = new_id()
+        with self.transaction() as db:
+            db.execute("INSERT INTO locations VALUES (?,?,?,?,?,?,?,?,?,?)",
+                       (location_id, photo_id, latitude, longitude, label[:240], method,
+                        score, json.dumps(evidence or {}, ensure_ascii=False), "unreviewed", now()))
+            row = db.execute("SELECT * FROM locations WHERE id=?", (location_id,)).fetchone()
+        self.touch(photo["case_id"])
+        return decode(row, "evidence")  # type: ignore[return-value]
+
+    def get_location(self, location_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM locations WHERE id=?", (location_id,)).fetchone()
+        return decode(row, "evidence")
+
+    def set_location_review(self, location_id: str, status: str) -> dict[str, Any]:
+        if status not in {"unreviewed", "confirmed", "rejected"}:
+            raise ValueError("Invalid review status")
+        location = self.get_location(location_id)
+        if not location:
+            raise KeyError("Location not found")
+        with self.transaction() as db:
+            db.execute("UPDATE locations SET review_status=? WHERE id=?", (status, location_id))
+        photo = self.get_photo(location["photo_id"])
+        if photo:
+            self.touch(photo["case_id"])
+        return self.get_location(location_id)  # type: ignore[return-value]
+
+    def add_run(self, case_id: str, subject_id: str | None, provider: str, status: str,
+                message: str, started_at: str) -> dict[str, Any]:
+        run_id = new_id()
+        with self.transaction() as db:
+            db.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?,?)",
+                       (run_id, case_id, subject_id, provider, status, message[:2000], started_at, now()))
+            row = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        self.touch(case_id)
+        return dict(row)
+
+    def snapshot(self, case_id: str) -> dict[str, Any]:
+        case = self.require_case(case_id)
+        queries = {
+            "entities": ("SELECT * FROM entities WHERE case_id=? ORDER BY created_at, id", (case_id,), ("attributes",)),
+            "observations": ("SELECT * FROM observations WHERE case_id=? ORDER BY captured_at, id", (case_id,), ("data",)),
+            "links": ("SELECT * FROM links WHERE case_id=? ORDER BY created_at, id", (case_id,), ()),
+            "photos": ("SELECT * FROM photos WHERE case_id=? ORDER BY created_at, id", (case_id,), ("metadata",)),
+            "runs": ("SELECT * FROM runs WHERE case_id=? ORDER BY started_at, id", (case_id,), ()),
+        }
+        result: dict[str, Any] = {"case": case}
+        with self.lock:
+            for key, (sql, params, json_fields) in queries.items():
+                result[key] = [decode(row, *json_fields) for row in self.conn.execute(sql, params)]
+            result["locations"] = [decode(row, "evidence") for row in self.conn.execute(
+                "SELECT l.* FROM locations l JOIN photos p ON p.id=l.photo_id WHERE p.case_id=? "
+                "ORDER BY l.created_at, l.id", (case_id,))]
+        return result

@@ -1,0 +1,188 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from PIL import Image, ExifTags
+
+MAX_PHOTO_BYTES = 20 * 1024 * 1024
+MIME_EXT = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/tiff": ".tif",
+    "image/heic": ".heic",
+}
+
+
+def image_type(data: bytes) -> tuple[str, str]:
+    if data.startswith(b"\xff\xd8\xff"):
+        mime = "image/jpeg"
+    elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+        mime = "image/png"
+    elif data[:4] in {b"II*\x00", b"MM\x00*"}:
+        mime = "image/tiff"
+    elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        mime = "image/webp"
+    elif data[4:8] == b"ftyp" and data[8:12] in {b"heic", b"heix", b"hevc", b"mif1"}:
+        mime = "image/heic"
+    else:
+        raise ValueError("Unsupported image type (JPEG, PNG, WebP, TIFF, HEIC)")
+    return mime, MIME_EXT[mime]
+
+
+def validate_photo(path: Path, mime: str) -> None:
+    """Reject damaged or oversized images before they enter the case database."""
+    try:
+        with Image.open(path) as image:
+            if image.width * image.height > 50_000_000:
+                raise ValueError("Photo exceeds 50 megapixels")
+            image.verify()
+    except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
+        if mime != "image/heic" or not shutil.which("exiftool"):
+            raise ValueError("Photo data is not a readable image") from exc
+        try:
+            result = subprocess.run(["exiftool", "-s3", "-FileType", str(path)],
+                                    capture_output=True, text=True, timeout=20, check=False)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ValueError("HEIC validation failed") from error
+        if result.returncode != 0 or result.stdout.strip().upper() not in {"HEIC", "HEIF"}:
+            raise ValueError("Photo data is not a readable HEIC image") from exc
+
+
+@dataclass(frozen=True)
+class PhotoAnalysis:
+    metadata: dict[str, Any]
+    gps: tuple[float, float] | None
+    ocr_text: str
+    ocr_status: str
+
+
+def _number(value: Any) -> float | None:
+    try:
+        if hasattr(value, "numerator") and hasattr(value, "denominator"):
+            return float(value.numerator) / float(value.denominator)
+        return float(value)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+
+
+def _coordinate(parts: Any, ref: Any) -> float | None:
+    if not isinstance(parts, (list, tuple)) or len(parts) != 3:
+        return None
+    values = [_number(part) for part in parts]
+    if any(value is None for value in values):
+        return None
+    value = values[0] + values[1] / 60 + values[2] / 3600  # type: ignore[operator]
+    return -value if str(ref).upper() in {"S", "W"} else value
+
+
+def _pillow_metadata(path: Path) -> tuple[dict[str, Any], tuple[float, float] | None]:
+    try:
+        with Image.open(path) as image:
+            metadata: dict[str, Any] = {"format": image.format, "width": image.width, "height": image.height}
+            exif = image.getexif()
+            for tag_id, field in ((271, "make"), (272, "model"), (36867, "captured_at"), (274, "orientation")):
+                value = exif.get(tag_id)
+                if value is not None:
+                    metadata[field] = str(value)
+            gps_ifd = exif.get_ifd(34853)
+            if gps_ifd:
+                tags = {ExifTags.GPSTAGS.get(key, key): value for key, value in gps_ifd.items()}
+                lat = _coordinate(tags.get("GPSLatitude"), tags.get("GPSLatitudeRef"))
+                lon = _coordinate(tags.get("GPSLongitude"), tags.get("GPSLongitudeRef"))
+                if lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
+                    metadata["gps_latitude"] = lat
+                    metadata["gps_longitude"] = lon
+                    return metadata, (lat, lon)
+            return metadata, None
+    except (OSError, ValueError, SyntaxError) as exc:
+        return {"metadata_error": str(exc)}, None
+
+
+def _exiftool_metadata(path: Path) -> tuple[dict[str, Any], tuple[float, float] | None] | None:
+    if not shutil.which("exiftool"):
+        return None
+    command = ["exiftool", "-j", "-n", "-G1", "-s", "-GPSLatitude", "-GPSLongitude",
+               "-DateTimeOriginal", "-CreateDate", "-Make", "-Model", "-ImageWidth",
+               "-ImageHeight", "-Orientation", str(path)]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=20, check=False)
+        if result.returncode != 0 or len(result.stdout) > 100_000:
+            return None
+        raw = json.loads(result.stdout)[0]
+        metadata = {key: value for key, value in raw.items() if key != "SourceFile"}
+        lat = next((_number(value) for key, value in raw.items() if key.endswith(":GPSLatitude")), None)
+        lon = next((_number(value) for key, value in raw.items() if key.endswith(":GPSLongitude")), None)
+        if lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
+            metadata["gps_latitude"] = lat
+            metadata["gps_longitude"] = lon
+            return metadata, (lat, lon)
+        return metadata, None
+    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError, TypeError):
+        return None
+
+
+def _ocr(path: Path) -> tuple[str, str]:
+    if not shutil.which("tesseract"):
+        return "", "unavailable: install Tesseract to enable OCR"
+    try:
+        languages = subprocess.run(["tesseract", "--list-langs"], capture_output=True,
+                                   text=True, timeout=10, check=False).stdout.splitlines()
+        installed = {line.strip() for line in languages if line.strip() and " " not in line}
+        requested = os.environ.get("OSINT_PINBOARD_OCR_LANG", "kor+eng").split("+")
+        selected = [lang for lang in requested if lang in installed]
+        if not selected:
+            selected = ["eng"] if "eng" in installed else sorted(installed)[:1]
+        if not selected:
+            return "", "unavailable: no Tesseract language data"
+        result = subprocess.run(["tesseract", str(path), "stdout", "-l", "+".join(selected),
+                                 "--psm", "11"], capture_output=True, text=True, timeout=45, check=False)
+        if result.returncode != 0:
+            return "", f"error: {result.stderr.strip()[:300]}"
+        return result.stdout.strip()[:12_000], "ok: " + "+".join(selected)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return "", f"error: {exc}"
+
+
+def analyze_photo(path: Path) -> PhotoAnalysis:
+    fallback_meta, fallback_gps = _pillow_metadata(path)
+    exiftool = _exiftool_metadata(path)
+    if exiftool:
+        metadata, gps = exiftool
+        metadata = {**fallback_meta, **metadata}
+        gps = gps or fallback_gps
+    else:
+        metadata, gps = fallback_meta, fallback_gps
+    text, status = _ocr(path)
+    return PhotoAnalysis(metadata, gps, text, status)
+
+
+def geoclip_available() -> bool:
+    return importlib.util.find_spec("geoclip") is not None
+
+
+def predict_locations(path: Path) -> list[dict[str, float]]:
+    """Run optional GeoCLIP in a child process so model failure cannot crash the API."""
+    python = os.environ.get("OSINT_PINBOARD_GEOCLIP_PYTHON", sys.executable)
+    try:
+        result = subprocess.run([python, "-m", "osint_pinboard.geo_worker", str(path)],
+                                capture_output=True, text=True, timeout=240, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("GeoCLIP timed out after 240 seconds") from exc
+    if result.returncode != 0:
+        raise RuntimeError((result.stderr or result.stdout).strip()[-600:] or "GeoCLIP failed")
+    try:
+        data = json.loads(result.stdout)
+    except ValueError as exc:
+        raise RuntimeError("GeoCLIP returned invalid JSON") from exc
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    return data["candidates"]

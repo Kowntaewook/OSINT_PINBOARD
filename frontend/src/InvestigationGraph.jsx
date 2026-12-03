@@ -3,7 +3,7 @@ import { ReactFlow, Background, BackgroundVariant, Controls, Handle, Position, M
 import '@xyflow/react/dist/style.css';
 import { clueText, entityText, methodText } from './api.js';
 
-const tone = { case: '#d8c6c6', photo: '#ef6c73', clue: '#c88990', location: '#e1545c', person: '#f28b8b', person_record: '#f5bebf', domain: '#c9a7a8', ip: '#c9a7a8', username: '#a99295', email: '#a99295', other: '#ad9fa0' };
+const tone = { case: '#d8c6c6', photo: '#ef6c73', clue: '#c88990', location: '#e1545c', person: '#f28b8b', person_record: '#f5bebf', place: '#e9ae86', domain: '#c9a7a8', ip: '#c9a7a8', username: '#a99295', email: '#a99295', other: '#ad9fa0' };
 
 function IsometricSymbol({ kind }) {
   const color = tone[kind] || tone.other;
@@ -68,6 +68,12 @@ function graphData(snapshot) {
     label: `PROFILE · ${match.review_status.toUpperCase()}`,
     style: { stroke: match.review_status === 'confirmed' ? '#ed626a' : match.review_status === 'rejected' ? '#756266' : '#b68a8e', strokeDasharray: match.review_status === 'unreviewed' ? '5 4' : undefined },
   }));
+  (snapshot.relationship_claims || []).forEach(claim => edges.push({
+    id: `claim:${claim.id}`, source: `person:${claim.source_person_id}`,
+    target: claim.target_person_id ? `person:${claim.target_person_id}` : `entity:${claim.target_entity_id}`,
+    label: `SOURCE CLAIM: ${claim.relation.replaceAll('_', ' ').toUpperCase()} · ${claim.review_status === 'confirmed' ? 'SOURCE REVIEWED' : claim.review_status.toUpperCase()}`,
+    style: { stroke: claim.review_status === 'confirmed' ? '#ed626a' : claim.review_status === 'rejected' ? '#756266' : '#c79373', strokeDasharray: '5 4' },
+  }));
   return { nodes, edges: edges.filter(e => nodes.some(n => n.id === e.source) && nodes.some(n => n.id === e.target)).map(edge => ({ ...edge, type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: edge.style?.stroke || '#766367' } })) };
 }
 
@@ -76,7 +82,7 @@ export default function InvestigationGraph({ snapshot, onSelect }) {
   if (!nodes.length) return <div className="graph-empty">Select a case to view its network.</div>;
   return <div className="graph-surface">
     <div className="graph-lane-labels"><span>CASE</span><span>SOURCE</span><span>CLUE</span><span>LOCATION</span></div>
-    <ReactFlow key={snapshot.case.id} nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.14, maxZoom: 1 }} minZoom={0.3} maxZoom={1.6} nodesConnectable={false} elementsSelectable onNodeClick={(_, node) => onSelect(node.id)} proOptions={{ hideAttribution: false }}>
+    <ReactFlow key={snapshot.case.id} nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.14, maxZoom: 1 }} minZoom={0.3} maxZoom={1.6} nodesConnectable={false} elementsSelectable onNodeClick={(_, node) => onSelect(node.id)} onEdgeClick={(_, edge) => { if (edge.id.startsWith('claim:')) onSelect(edge.id); }} proOptions={{ hideAttribution: false }}>
       <Background variant={BackgroundVariant.Dots} color="#3a292c" gap={22} size={1} />
       <Controls showInteractive={false} />
     </ReactFlow>

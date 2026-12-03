@@ -352,7 +352,7 @@ class Pinboard:
             (self.store.uploads / name).unlink(missing_ok=True)
 
     def snapshot(self, case_id: str) -> dict[str, Any]:
-        return {"schema_version": 3, "exported_at": now(), **self.store.snapshot(case_id)}
+        return {"schema_version": 4, "exported_at": now(), **self.store.snapshot(case_id)}
 
     def export_bundle(self, case_id: str, destination: Path) -> Path:
         snapshot = self.snapshot(case_id)

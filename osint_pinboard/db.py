@@ -8,12 +8,13 @@ import sqlite3
 import threading
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 from urllib.parse import urlsplit
 
 from .subjects import normalize
+from .solar import capture_instant, compare_shadow
 
 
 MAX_CASE_NOTES = 20000
@@ -139,6 +140,27 @@ class Store:
                     UNIQUE(person_id, profile_id)
                 );
                 CREATE INDEX IF NOT EXISTS profile_matches_person ON profile_matches(person_id);
+                CREATE TABLE IF NOT EXISTS relationship_claims (
+                    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+                    source_person_id TEXT NOT NULL REFERENCES person_records(id) ON DELETE CASCADE,
+                    target_person_id TEXT REFERENCES person_records(id) ON DELETE CASCADE,
+                    target_entity_id TEXT REFERENCES entities(id) ON DELETE CASCADE,
+                    relation TEXT NOT NULL, source_excerpt TEXT NOT NULL, source_url TEXT NOT NULL,
+                    source_date TEXT, review_status TEXT NOT NULL DEFAULT 'unreviewed',
+                    captured_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                    CHECK ((target_person_id IS NULL) != (target_entity_id IS NULL))
+                );
+                CREATE INDEX IF NOT EXISTS relationship_claims_case ON relationship_claims(case_id);
+                CREATE TABLE IF NOT EXISTS solar_checks (
+                    id TEXT PRIMARY KEY, photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+                    captured_at TEXT NOT NULL, capture_time_source TEXT NOT NULL,
+                    time_uncertainty_minutes INTEGER NOT NULL,
+                    object_height REAL NOT NULL, shadow_length REAL NOT NULL,
+                    shadow_azimuth_deg REAL, direction_source TEXT,
+                    tolerance_deg REAL NOT NULL, results TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS solar_checks_photo ON solar_checks(photo_id);
                 """
             )
             photo_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(photos)")}
@@ -335,9 +357,16 @@ class Store:
         if len(updated_notes) > MAX_CASE_NOTES:
             raise ValueError(f"Person notes must be at most {MAX_CASE_NOTES} characters")
         with self.transaction() as db:
+            timestamp = now()
             db.execute("UPDATE person_records SET display_name=?,normalized_name=?,distinguishing_details=?,"
                        "notes=?,updated_at=? WHERE id=?",
-                       (name, normalized, details, updated_notes, now(), person_id))
+                       (name, normalized, details, updated_notes, timestamp, person_id))
+            if (name, details) != (person["display_name"], person["distinguishing_details"]):
+                db.execute("UPDATE relationship_claims SET review_status='unreviewed',updated_at=? "
+                           "WHERE source_person_id=? OR target_person_id=?",
+                           (timestamp, person_id, person_id))
+                db.execute("UPDATE profile_matches SET review_status='unreviewed',updated_at=? "
+                           "WHERE person_id=?", (timestamp, person_id))
         self.touch(person["case_id"])
         return self.get_person_record(person_id)  # type: ignore[return-value]
 
@@ -418,6 +447,168 @@ class Store:
             db.execute("DELETE FROM profile_matches WHERE id=?", (match_id,))
         if person:
             self.touch(person["case_id"])
+
+    @staticmethod
+    def _source_date(value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        try:
+            return date.fromisoformat(value.strip()).isoformat()
+        except ValueError as exc:
+            raise ValueError("Source date must be YYYY-MM-DD") from exc
+
+    def get_relationship_claim(self, claim_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM relationship_claims WHERE id=?", (claim_id,)).fetchone()
+        return dict(row) if row else None
+
+    def add_relationship_claim(self, source_person_id: str, relation: str,
+                               source_excerpt: str, source_url: str,
+                               target_person_id: str | None = None,
+                               target_entity_id: str | None = None,
+                               source_date: str | None = None) -> dict[str, Any]:
+        person = self.get_person_record(source_person_id)
+        if not person:
+            raise KeyError("Person record not found")
+        if (target_person_id is None) == (target_entity_id is None):
+            raise ValueError("Select exactly one person or place target")
+        if relation not in {"friend_of", "works_at", "mentioned_with"}:
+            raise ValueError("Unsupported relationship type")
+        if target_person_id:
+            target = self.get_person_record(target_person_id)
+            if not target or target["case_id"] != person["case_id"]:
+                raise KeyError("Target person not found in this case")
+            if target_person_id == source_person_id:
+                raise ValueError("A person cannot be related to their own record")
+            if relation == "works_at":
+                raise ValueError("Employment target must be a place")
+        else:
+            target = self.get_entity(target_entity_id)  # type: ignore[arg-type]
+            if not target or target["case_id"] != person["case_id"]:
+                raise KeyError("Target place not found in this case")
+            if target["type"] != "place":
+                raise ValueError("Relationship target must be a place entity")
+            if relation == "friend_of":
+                raise ValueError("Friend target must be a person record")
+        excerpt = source_excerpt.strip()
+        if not excerpt or len(excerpt) > 2000:
+            raise ValueError("Source excerpt must be 1–2000 characters")
+        url = self._match_source_url(source_url)
+        if not url:
+            raise ValueError("A public source URL is required")
+        published = self._source_date(source_date)
+        claim_id, timestamp = new_id(), now()
+        with self.transaction() as db:
+            existing = db.execute("SELECT id FROM relationship_claims WHERE source_person_id=? "
+                                  "AND target_person_id IS ? AND target_entity_id IS ? AND relation=? AND source_url=?",
+                                  (source_person_id, target_person_id, target_entity_id, relation, url)).fetchone()
+            if existing:
+                raise ValueError("This source is already linked to that relationship; edit the existing claim")
+            db.execute("INSERT INTO relationship_claims VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (claim_id, person["case_id"], source_person_id, target_person_id, target_entity_id,
+                        relation, excerpt, url, published, "unreviewed", timestamp, timestamp))
+        self.touch(person["case_id"])
+        return self.get_relationship_claim(claim_id)  # type: ignore[return-value]
+
+    def update_relationship_claim(self, claim_id: str, review_status: str | None = None,
+                                  source_excerpt: str | None = None, source_url: str | None = None,
+                                  source_date: str | None = None) -> dict[str, Any]:
+        claim = self.get_relationship_claim(claim_id)
+        if not claim:
+            raise KeyError("Relationship claim not found")
+        if review_status is not None and review_status not in {"unreviewed", "confirmed", "rejected"}:
+            raise ValueError("Invalid review status")
+        excerpt = source_excerpt.strip() if source_excerpt is not None else claim["source_excerpt"]
+        if not excerpt or len(excerpt) > 2000:
+            raise ValueError("Source excerpt must be 1–2000 characters")
+        url = self._match_source_url(source_url) if source_url is not None else claim["source_url"]
+        if not url:
+            raise ValueError("A public source URL is required")
+        published = self._source_date(source_date) if source_date is not None else claim["source_date"]
+        evidence_changed = (excerpt, url, published) != (
+            claim["source_excerpt"], claim["source_url"], claim["source_date"])
+        if evidence_changed and review_status not in {None, "unreviewed"}:
+            raise ValueError("Review revised evidence in a separate step")
+        status = "unreviewed" if evidence_changed else (review_status or claim["review_status"])
+        with self.transaction() as db:
+            duplicate = db.execute("SELECT id FROM relationship_claims WHERE source_person_id=? "
+                                   "AND target_person_id IS ? AND target_entity_id IS ? AND relation=? "
+                                   "AND source_url=? AND id<>?",
+                                   (claim["source_person_id"], claim["target_person_id"],
+                                    claim["target_entity_id"], claim["relation"], url, claim_id)).fetchone()
+            if duplicate:
+                raise ValueError("This source is already linked to that relationship; edit the existing claim")
+            db.execute("UPDATE relationship_claims SET source_excerpt=?,source_url=?,source_date=?,"
+                       "review_status=?,updated_at=? WHERE id=?",
+                       (excerpt, url, published, status, now(), claim_id))
+        self.touch(claim["case_id"])
+        return self.get_relationship_claim(claim_id)  # type: ignore[return-value]
+
+    def delete_relationship_claim(self, claim_id: str) -> None:
+        claim = self.get_relationship_claim(claim_id)
+        if not claim:
+            raise KeyError("Relationship claim not found")
+        with self.transaction() as db:
+            db.execute("DELETE FROM relationship_claims WHERE id=?", (claim_id,))
+        self.touch(claim["case_id"])
+
+    def get_solar_check(self, check_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM solar_checks WHERE id=?", (check_id,)).fetchone()
+        return decode(row, "results")
+
+    def add_solar_check(self, photo_id: str, captured_at: str, capture_time_source: str,
+                        object_height: float, shadow_length: float,
+                        time_uncertainty_minutes: int = 0, shadow_azimuth_deg: float | None = None,
+                        direction_source: str | None = None, tolerance_deg: float = 10) -> dict[str, Any]:
+        photo = self.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        instant = capture_instant(captured_at)
+        source = capture_time_source.strip()
+        if not source or len(source) > 500:
+            raise ValueError("Explain how the photo capture time was established (1–500 characters)")
+        if type(time_uncertainty_minutes) is not int or not 0 <= time_uncertainty_minutes <= 180:
+            raise ValueError("Time uncertainty must be 0–180 minutes")
+        if not all(math.isfinite(value) and 0 < value <= 1_000_000 for value in (object_height, shadow_length)):
+            raise ValueError("Object height and shadow length must be positive finite measurements")
+        if not math.isfinite(tolerance_deg) or not 1 <= tolerance_deg <= 30:
+            raise ValueError("Angular tolerance must be 1–30 degrees")
+        if shadow_azimuth_deg is not None:
+            if not math.isfinite(shadow_azimuth_deg) or not 0 <= shadow_azimuth_deg < 360:
+                raise ValueError("Shadow azimuth must be 0–359.999 degrees clockwise from true north")
+            if not direction_source or not direction_source.strip():
+                raise ValueError("Explain the true-north reference for shadow azimuth")
+        direction_source = direction_source.strip() if direction_source else None
+        if direction_source and len(direction_source) > 500:
+            raise ValueError("Direction source must be at most 500 characters")
+        with self.lock:
+            rows = self.conn.execute("SELECT id, latitude, longitude FROM locations WHERE photo_id=? ORDER BY created_at, id",
+                                     (photo_id,)).fetchall()
+        if not rows:
+            raise ValueError("Add at least one location candidate before comparing a shadow")
+        check = {"captured_at": instant.isoformat(), "time_uncertainty_minutes": time_uncertainty_minutes,
+                 "object_height": object_height, "shadow_length": shadow_length,
+                 "shadow_azimuth_deg": shadow_azimuth_deg, "tolerance_deg": tolerance_deg}
+        results = [compare_shadow(check, dict(row)) for row in rows]
+        check_id, timestamp = new_id(), now()
+        with self.transaction() as db:
+            db.execute("INSERT INTO solar_checks VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (check_id, photo_id, instant.isoformat(), source, time_uncertainty_minutes,
+                        object_height, shadow_length, shadow_azimuth_deg, direction_source,
+                        tolerance_deg, json.dumps(results), timestamp))
+        self.touch(photo["case_id"])
+        return self.get_solar_check(check_id)  # type: ignore[return-value]
+
+    def delete_solar_check(self, check_id: str) -> None:
+        check = self.get_solar_check(check_id)
+        if not check:
+            raise KeyError("Solar check not found")
+        photo = self.get_photo(check["photo_id"])
+        with self.transaction() as db:
+            db.execute("DELETE FROM solar_checks WHERE id=?", (check_id,))
+        if photo:
+            self.touch(photo["case_id"])
 
     def add_photo(self, case_id: str, entity_id: str, original_name: str, stored_name: str,
                   mime: str, size: int, sha256: str, metadata: dict[str, Any],
@@ -608,6 +799,9 @@ class Store:
             "person_records": ("SELECT * FROM person_records WHERE case_id=? ORDER BY created_at, id", (case_id,), ()),
             "profile_matches": ("SELECT m.* FROM profile_matches m JOIN person_records p ON p.id=m.person_id "
                                 "WHERE p.case_id=? ORDER BY m.created_at, m.id", (case_id,), ()),
+            "relationship_claims": ("SELECT * FROM relationship_claims WHERE case_id=? ORDER BY captured_at, id", (case_id,), ()),
+            "solar_checks": ("SELECT s.* FROM solar_checks s JOIN photos p ON p.id=s.photo_id "
+                             "WHERE p.case_id=? ORDER BY s.created_at, s.id", (case_id,), ("results",)),
         }
         result: dict[str, Any] = {"case": case}
         with self.lock:

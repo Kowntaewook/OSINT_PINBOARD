@@ -82,6 +82,27 @@ def parser() -> argparse.ArgumentParser:
     delete = match.add_parser("delete")
     delete.add_argument("match_id")
 
+    claim = commands.add_parser("relationship-claim", help="Record sourced relationships for distinct people").add_subparsers(dest="action", required=True)
+    add = claim.add_parser("add")
+    add.add_argument("person_id")
+    add.add_argument("relation", choices=["friend_of", "works_at", "mentioned_with"])
+    target = add.add_mutually_exclusive_group(required=True)
+    target.add_argument("--target-person")
+    target.add_argument("--target-place")
+    add.add_argument("--excerpt", required=True)
+    add.add_argument("--source-url", required=True)
+    add.add_argument("--source-date")
+    review = claim.add_parser("review")
+    review.add_argument("claim_id")
+    review.add_argument("status", choices=["unreviewed", "confirmed", "rejected"])
+    edit = claim.add_parser("edit")
+    edit.add_argument("claim_id")
+    edit.add_argument("--excerpt")
+    edit.add_argument("--source-url")
+    edit.add_argument("--source-date")
+    delete = claim.add_parser("delete")
+    delete.add_argument("claim_id")
+
     link = commands.add_parser("link", help="Link two entities in a case")
     link.add_argument("case_id")
     link.add_argument("source_id")
@@ -126,6 +147,21 @@ def parser() -> argparse.ArgumentParser:
     review = location.add_parser("review")
     review.add_argument("location_id")
     review.add_argument("status", choices=["unreviewed", "confirmed", "rejected"])
+
+    solar = commands.add_parser("solar", help="Compare a photo shadow with saved location candidates")
+    solar = solar.add_subparsers(dest="action", required=True)
+    add = solar.add_parser("add")
+    add.add_argument("photo_id")
+    add.add_argument("--captured-at", required=True, help="ISO 8601 capture time with UTC offset")
+    add.add_argument("--time-source", required=True, help="How the capture time was established")
+    add.add_argument("--height", required=True, type=float, help="Vertical object height in any unit")
+    add.add_argument("--shadow-length", required=True, type=float, help="Shadow length in the same unit")
+    add.add_argument("--uncertainty-minutes", type=int, default=0)
+    add.add_argument("--shadow-azimuth", type=float, help="Direction of shadow clockwise from true north")
+    add.add_argument("--direction-source", help="How true north was established")
+    add.add_argument("--tolerance-deg", type=float, default=10)
+    delete = solar.add_parser("delete")
+    delete.add_argument("check_id")
 
     visual = commands.add_parser("visual", help="Review detected visual clues")
     visual = visual.add_subparsers(dest="action", required=True)
@@ -202,6 +238,18 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 board.store.delete_profile_match(args.match_id)
                 result = {"ok": True}
+        elif args.command == "relationship-claim":
+            if args.action == "add":
+                result = board.store.add_relationship_claim(args.person_id, args.relation, args.excerpt,
+                    args.source_url, args.target_person, args.target_place, args.source_date)
+            elif args.action == "review":
+                result = board.store.update_relationship_claim(args.claim_id, review_status=args.status)
+            elif args.action == "edit":
+                result = board.store.update_relationship_claim(args.claim_id, source_excerpt=args.excerpt,
+                    source_url=args.source_url, source_date=args.source_date)
+            else:
+                board.store.delete_relationship_claim(args.claim_id)
+                result = {"ok": True}
         elif args.command == "link":
             result = board.store.add_link(args.case_id, args.source_id, args.target_id, args.relation)
         elif args.command == "unlink":
@@ -240,6 +288,14 @@ def main(argv: list[str] | None = None) -> int:
                                                   evidence={"note": args.evidence} if args.evidence else {})
             else:
                 result = board.store.set_location_review(args.location_id, args.status)
+        elif args.command == "solar":
+            if args.action == "add":
+                result = board.store.add_solar_check(args.photo_id, args.captured_at, args.time_source,
+                    args.height, args.shadow_length, args.uncertainty_minutes,
+                    args.shadow_azimuth, args.direction_source, args.tolerance_deg)
+            else:
+                board.store.delete_solar_check(args.check_id)
+                result = {"ok": True}
         elif args.command == "visual":
             result = board.store.set_visual_clue_review(args.clue_id, args.status)
         elif args.command == "export":

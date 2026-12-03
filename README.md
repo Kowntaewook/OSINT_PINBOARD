@@ -71,6 +71,15 @@ pinboard profile-match add PERSON_ID PROFILE_ENTITY_ID --evidence "Official biog
 pinboard profile-match review MATCH_ID confirmed
 ```
 
+공개 페이지의 **관계 주장**은 특정 person record를 주체로 따로 저장합니다. 대상은 다른 person record(`friend_of`, `mentioned_with`) 또는 지점·도시를 포함한 `place` 엔터티(`works_at`, `mentioned_with`)입니다. 주장마다 원문 발췌, 공개 출처 URL, 선택적 게시일, 수집 시각, 독립적인 검토 상태가 있습니다. 같이 언급된 것만으로 친구나 직원임을 확정하지 마세요. `confirmed`는 인용한 출처가 해당 주장을 뒷받침한다는 검토 기록이며 실제 관계의 독립적 보증이 아닙니다. 근거를 고치거나 연결된 인물 기록의 이름·구별 정보를 바꾸면 검토 상태는 `unreviewed`로 돌아갑니다. 인물 식별 정보를 바꾸면 그 인물의 프로필 연결도 재검토 대상으로 돌아갑니다.
+
+```bash
+pinboard entity add CASE_ID place "Harbor Cafe, East Branch, FL"
+pinboard relationship-claim add PERSON_ID works_at --target-place PLACE_ENTITY_ID --excerpt "Listed on the East Branch staff page" --source-url https://example.org/staff --source-date 2025-07-01
+pinboard relationship-claim add PERSON_ID friend_of --target-person OTHER_PERSON_ID --excerpt "Calls this person a friend" --source-url https://example.org/post
+pinboard relationship-claim review CLAIM_ID confirmed
+```
+
 GitHub와 GitLab 프로필은 별개의 엔터티로 저장해 각각 검토할 수 있습니다. 이전 버전에서 조회한 사용자 이름의 관찰은 그대로 보존되므로, 이전 사건의 서비스별 계정 판단은 다시 조회해 확인하세요. 이메일 주소는 `@` 앞부분의 대소문자를 보존합니다.
 
 수동 근거도 남길 수 있습니다.
@@ -85,6 +94,12 @@ pinboard unlink LINK_ID
 
 `pinboard --help` 또는 `pinboard <명령> --help`에서 전체 인자를 확인할 수 있습니다. `--data-dir` 또는 `OSINT_PINBOARD_DATA`로 데이터 위치를 바꿀 수 있습니다. 기본 위치는 `~/.local/share/osint-pinboard`입니다. 사건 메모는 최대 20,000자이며 초과하면 저장하지 않고 오류를 반환합니다.
 
+그림자가 뚜렷한 사진은 **확인된 촬영 시각과 UTC 오프셋**, 그 시각의 출처, 수직 물체 높이와 같은 단위의 지면 그림자 길이를 입력해 기존 위치 후보와 비교할 수 있습니다. 시간 불확실도(최대 ±180분)와 허용 각도(1–30°)를 지정하며, 진북 기준 그림자 방위각을 알고 있을 때만 방향 오차를 계산합니다. 화면상의 그림자 방향이나 EXIF 회전값은 진북 기준 방위각이 아닙니다. 촬영 시각을 알 수 없는 사진에는 실행하지 마세요. 결과에는 후보마다 불확실도 구간에서 가장 잘 맞은 시각(`sampled_at`)이 표시됩니다. 결과의 `elevation_only`는 고도각만 맞았다는 뜻이고, `within_tolerance`도 입력 가정하의 후보 선별 결과일 뿐 위치 확정이 아닙니다. [NOAA 태양 위치 근사식](https://gml.noaa.gov/grad/solcalc/solareqns.PDF)을 로컬에서 계산하며 기존 위치 후보의 근거·검토 상태를 변경하지 않습니다.
+
+```bash
+pinboard solar add PHOTO_ID --captured-at 2026-06-21T13:00:00+01:00 --time-source "Verified livestream clock" --height 1 --shadow-length 0.5 --uncertainty-minutes 5
+```
+
 ## 웹 작업 공간
 
 ```bash
@@ -92,7 +107,7 @@ pinboard serve --port 8787
 pinboard token
 ```
 
-브라우저에서 `http://127.0.0.1:8787`을 열면 영어 인터페이스가 나타납니다. 처음에는 읽기 전용 예시 사건을 보여줍니다. 우측 상단의 연결 아이콘을 눌러 `pinboard token` 값을 입력하면 로컬 사건을 만들고 사진, 엔터티, 관계, 위치 후보를 추가할 수 있습니다. PEOPLE 화면의 **Search a name**에서 공개 프로필 후보를 모으고 **Add person record**에서 동명이인을 별도 기록으로 만든 뒤 사람별 프로필 연결을 검토할 수 있습니다. **Source lookup**에서는 유형을 직접 지정할 수 있고, 점이 포함된 Bluesky 핸들은 **Bluesky handle only**를 선택하면 도메인 조회로 오인하지 않습니다. 사건은 왼쪽 패널에서 이름·설명을 수정하거나 삭제할 수 있고, 사진은 PHOTOS 화면에서 선택해 표시 이름·조사 메모를 수정하거나 삭제할 수 있습니다. 삭제 전에 확인 창이 뜨며, 사진 삭제 시 해당 파일·위치 후보·시각 단서도 함께 제거됩니다. 사진 표시 이름을 바꿔도 원본 파일명과 해시는 보존됩니다. 토큰은 현재 브라우저 탭의 세션 저장소에만 보관됩니다.
+브라우저에서 `http://127.0.0.1:8787`을 열면 영어 인터페이스가 나타납니다. 처음에는 읽기 전용 예시 사건을 보여줍니다. 우측 상단의 연결 아이콘을 눌러 `pinboard token` 값을 입력하면 로컬 사건을 만들고 사진, 엔터티, 관계, 위치 후보를 추가할 수 있습니다. PEOPLE 화면의 **Search a name**에서 공개 프로필 후보를 모으고 **Add person record**에서 동명이인을 별도 기록으로 만든 뒤 사람별 프로필 연결을 검토할 수 있습니다. **Add place**에서 지점을 구분해 등록하고 사람 카드의 **Add claim**에서 출처 있는 친구·근무 관계를 기록합니다. 사진 패널의 **Compare a shadow**는 이미 저장된 위치 후보와 그림자를 비교합니다. **Source lookup**에서는 유형을 직접 지정할 수 있고, 점이 포함된 Bluesky 핸들은 **Bluesky handle only**를 선택하면 도메인 조회로 오인하지 않습니다. 사건은 왼쪽 패널에서 이름·설명을 수정하거나 삭제할 수 있고, 사진은 PHOTOS 화면에서 선택해 표시 이름·조사 메모를 수정하거나 삭제할 수 있습니다. 삭제 전에 확인 창이 뜨며, 사진 삭제 시 해당 파일·위치 후보·시각 단서·태양 검증 기록도 함께 제거됩니다. 사진 표시 이름을 바꿔도 원본 파일명과 해시는 보존됩니다. 토큰은 현재 브라우저 탭의 세션 저장소에만 보관됩니다.
 
 3D 지구본의 후보를 선택하면 출처, 좌표, 근거, 위치 자체와 원본 시각 단서의 검토 상태를 볼 수 있습니다. 상세 지도는 **Load detailed map**을 누를 때 해당 후보 지역의 타일을 OpenStreetMap 서버에 요청하므로 조회 지역과 접속 IP가 외부 서버에 전달됩니다. 왼쪽의 데이터 레이어와 오른쪽의 근거 패널은 접거나 펼칠 수 있습니다. NETWORK 화면은 사건의 관계 그래프, PEOPLE 화면은 이름별 공개 프로필 후보, PHOTOS 화면은 사진과 추출 단서, ACTIVITY 화면은 관찰 및 분석 기록을 보여줍니다. 지구본용 텍스처는 [three-globe 예제 이미지](https://github.com/vasturiano/three-globe/blob/master/example/img/earth-blue-marble.jpg)를 앱에 포함한 것입니다.
 
@@ -123,6 +138,7 @@ pinboard token
 | 공개 출처 조회 | `POST /api/cases/{case_id}/lookup` (`type: "person"`으로 이름 조회) |
 | 별도 인물 기록 | `POST /api/cases/{case_id}/people`, `PATCH/DELETE /api/people/{person_id}` |
 | 사람별 프로필 연결·검토 | `POST /api/people/{person_id}/profile-matches`, `PATCH/DELETE /api/profile-matches/{match_id}` |
+| 출처 기반 관계 주장 | `POST /api/people/{person_id}/relationship-claims`, `PATCH/DELETE /api/relationship-claims/{claim_id}` |
 | 사진 업로드 | `POST /api/cases/{case_id}/photos` (`multipart/form-data`, `file`) |
 | 사진 상세·수정·삭제 | `GET/PATCH/DELETE /api/photos/{photo_id}` (`PATCH`: `display_name`, `notes`) |
 | 사진 파일·모델 후보 | `GET /api/photos/{photo_id}/file`, `POST /api/photos/{photo_id}/predict` |
@@ -130,10 +146,11 @@ pinboard token
 | 시각 단서 추출·조회·검토 | `POST /api/photos/{photo_id}/inspect`, `GET /api/photos/{photo_id}/visual-clues`, `PATCH /api/visual-clues/{clue_id}/review` |
 | 사진 단서 장소명 조회 | `POST /api/photos/{photo_id}/clues/search` |
 | 위치 후보·검토 | `POST /api/photos/{photo_id}/locations`, `PATCH /api/locations/{location_id}/review` |
+| 태양·그림자 후보 비교 | `POST /api/photos/{photo_id}/solar-checks`, `DELETE /api/solar-checks/{check_id}` |
 | 출처 및 설치 상태 | `GET /api/sources`, `GET /api/capabilities` |
 | ZIP 내보내기 | `GET /api/cases/{case_id}/bundle` |
 
-CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `manifest.json`과 원본 사진이 들어 있습니다. JSON만 필요하면 `pinboard export CASE_ID ./case.json`을 사용하세요. 현재 내보내기 형식은 `schema_version: 3`이며 `visual_clues`, `person_records`, `profile_matches` 목록을 포함합니다.
+CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `manifest.json`과 원본 사진이 들어 있습니다. JSON만 필요하면 `pinboard export CASE_ID ./case.json`을 사용하세요. 현재 내보내기 형식은 `schema_version: 4`이며 `visual_clues`, `person_records`, `profile_matches`, `relationship_claims`, `solar_checks` 목록을 포함합니다. 새 검증 기록은 생성 시점의 후보별 계산 결과를 보존하므로 이후 후보를 추가했다면 검증을 다시 실행하세요.
 
 ## 저장과 해석
 

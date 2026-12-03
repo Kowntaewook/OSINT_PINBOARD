@@ -382,7 +382,7 @@ def test_same_name_people_have_independent_profile_decisions(api, monkeypatch, t
         "value": "Alex Morgan", "type": "person", "sources": ["wikidata_people"]}).json()
     assert repeated["subject"]["id"] == name_query["id"]
     snapshot = client.get(f"/api/cases/{case_id}").json()
-    assert snapshot["schema_version"] == 3
+    assert snapshot["schema_version"] == 4
     assert len(snapshot["person_records"]) == 2
     assert {item["review_status"] for item in snapshot["profile_matches"]} == {"confirmed", "rejected"}
     assert next(item for item in snapshot["entities"] if item["id"] == profile["id"])["review_status"] == "unreviewed"
@@ -732,7 +732,7 @@ def test_visual_inspection_persists_clues_and_review_without_duplicates(api, mon
     assert repeated[1]["id"] == clue_id
     assert repeated[1]["review_status"] == "confirmed"
     snapshot = client.get(f"/api/cases/{case_id}").json()
-    assert snapshot["schema_version"] == 3
+    assert snapshot["schema_version"] == 4
     assert len(snapshot["visual_clues"]) == 2
     assert len([run for run in snapshot["runs"] if run["provider"] == "florence2"]) == 2
     assert main(["--data-dir", str(tmp_path), "visual", "review", clue_id, "rejected"]) == 0
@@ -993,3 +993,134 @@ def test_cli_distinct_person_and_profile_match(tmp_path, capsys):
     assert main(["--data-dir", data_dir, "case", "show", case["id"]]) == 0
     snapshot = json.loads(capsys.readouterr().out)
     assert snapshot["profile_matches"][0]["evidence"] == "Official biography"
+
+
+def test_sourced_relationship_claims_distinguish_people_and_places(api, tmp_path):
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "Relationship evidence"}).json()["id"]
+    other_case = client.post("/api/cases", json={"title": "Unrelated"}).json()["id"]
+    first = client.post(f"/api/cases/{case_id}/people", json={
+        "display_name": "Alex Morgan", "distinguishing_details": "Illustrator"}).json()
+    second = client.post(f"/api/cases/{case_id}/people", json={
+        "display_name": "Alex Morgan", "distinguishing_details": "Restaurant employee"}).json()
+    outsider = client.post(f"/api/cases/{other_case}/people", json={
+        "display_name": "Alex Morgan", "distinguishing_details": "Different case"}).json()
+    place = client.post(f"/api/cases/{case_id}/entities", json={
+        "type": "place", "value": "Harbor Cafe, East Branch, FL"}).json()
+    other_branch = client.post(f"/api/cases/{case_id}/entities", json={
+        "type": "place", "value": "Harbor Cafe, West Branch, FL"}).json()
+    friend = client.post(f"/api/people/{first['id']}/relationship-claims", json={
+        "relation": "friend_of", "target_person_id": second["id"],
+        "source_excerpt": "Alex calls this person a friend", "source_url": "https://example.org/post",
+        "source_date": "2025-07-01"}).json()
+    works = client.post(f"/api/people/{second['id']}/relationship-claims", json={
+        "relation": "works_at", "target_entity_id": place["id"],
+        "source_excerpt": "Staff introduction for the east branch", "source_url": "https://example.org/staff"}).json()
+    assert friend["review_status"] == works["review_status"] == "unreviewed"
+    assert friend["target_person_id"] == second["id"]
+    assert works["target_entity_id"] == place["id"] != other_branch["id"]
+    assert client.post(f"/api/people/{first['id']}/relationship-claims", json={
+        "relation": "friend_of", "target_person_id": outsider["id"],
+        "source_excerpt": "Wrong case", "source_url": "https://example.org/other"}).status_code == 404
+    assert client.post(f"/api/people/{first['id']}/relationship-claims", json={
+        "relation": "works_at", "target_person_id": second["id"],
+        "source_excerpt": "Wrong target kind", "source_url": "https://example.org/other"}).status_code == 422
+    assert client.post(f"/api/people/{second['id']}/relationship-claims", json={
+        "relation": "works_at", "target_entity_id": place["id"],
+        "source_excerpt": "No URL", "source_url": ""}).status_code == 422
+    assert client.post(f"/api/people/{second['id']}/relationship-claims", json={
+        "relation": "works_at", "target_entity_id": place["id"],
+        "source_excerpt": "Duplicate", "source_url": "https://example.org/staff"}).status_code == 422
+    assert client.patch(f"/api/relationship-claims/{works['id']}", json={
+        "review_status": "confirmed"}).json()["review_status"] == "confirmed"
+    revised = client.patch(f"/api/relationship-claims/{works['id']}", json={
+        "source_excerpt": "Revised source excerpt"}).json()
+    assert revised["review_status"] == "unreviewed"
+    assert client.patch(f"/api/relationship-claims/{works['id']}", json={
+        "source_excerpt": "Another revision", "review_status": "confirmed"}).status_code == 422
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    assert snapshot["schema_version"] == 4
+    assert len(snapshot["relationship_claims"]) == 2
+    bundle = tmp_path / "relationships.zip"
+    app.state.board.export_bundle(case_id, bundle)
+    with zipfile.ZipFile(bundle) as archive:
+        assert len(json.loads(archive.read("manifest.json"))["relationship_claims"]) == 2
+    assert client.delete(f"/api/people/{second['id']}").status_code == 200
+    assert client.get(f"/api/cases/{case_id}").json()["relationship_claims"] == []
+
+
+def test_relationship_source_uniqueness_and_identity_edits_reset_review(api):
+    client, _ = api
+    case_id = client.post("/api/cases", json={"title": "Identity correction"}).json()["id"]
+    source = client.post(f"/api/cases/{case_id}/people", json={
+        "display_name": "Alex Morgan", "distinguishing_details": "Illustrator"}).json()
+    target = client.post(f"/api/cases/{case_id}/people", json={
+        "display_name": "Taylor Lane", "distinguishing_details": "Restaurant worker"}).json()
+    profile = client.post(f"/api/cases/{case_id}/entities", json={
+        "type": "profile", "value": "https://example.org/alex"}).json()
+    match = client.post(f"/api/people/{source['id']}/profile-matches", json={
+        "profile_id": profile["id"], "evidence": "Public biography"}).json()
+    first = client.post(f"/api/people/{source['id']}/relationship-claims", json={
+        "relation": "friend_of", "target_person_id": target["id"],
+        "source_excerpt": "Calls Taylor a friend", "source_url": "https://example.org/a"}).json()
+    second = client.post(f"/api/people/{source['id']}/relationship-claims", json={
+        "relation": "friend_of", "target_person_id": target["id"],
+        "source_excerpt": "Another post", "source_url": "https://example.org/b"}).json()
+    assert client.patch(f"/api/relationship-claims/{second['id']}", json={
+        "source_url": "https://example.org/a"}).status_code == 422
+    assert client.patch(f"/api/relationship-claims/{second['id']}", json={
+        "review_status": "rejected"}).status_code == 200
+    assert client.patch(f"/api/relationship-claims/{first['id']}", json={
+        "review_status": "confirmed"}).status_code == 200
+    assert client.patch(f"/api/profile-matches/{match['id']}", json={
+        "review_status": "confirmed"}).status_code == 200
+    client.patch(f"/api/people/{source['id']}", json={"notes": "Formatting correction"})
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    assert {claim["review_status"] for claim in snapshot["relationship_claims"]} == {"confirmed", "rejected"}
+    assert snapshot["profile_matches"][0]["review_status"] == "confirmed"
+    assert client.patch(f"/api/people/{target['id']}", json={
+        "distinguishing_details": "Different Taylor Lane"}).status_code == 200
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    assert {claim["review_status"] for claim in snapshot["relationship_claims"]} == {"unreviewed"}
+    assert snapshot["profile_matches"][0]["review_status"] == "confirmed"
+    assert client.patch(f"/api/relationship-claims/{first['id']}", json={
+        "review_status": "confirmed"}).status_code == 200
+    assert client.patch(f"/api/people/{source['id']}", json={
+        "display_name": "Another Alex Morgan"}).status_code == 200
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    assert {claim["review_status"] for claim in snapshot["relationship_claims"]} == {"unreviewed"}
+    assert snapshot["profile_matches"][0]["review_status"] == "unreviewed"
+
+
+def test_solar_check_compares_candidates_without_rewriting_location_review(api, tmp_path):
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "Shadow comparison"}).json()["id"]
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("shadow.jpg", jpeg(), "image/jpeg")}).json()
+    near = client.post(f"/api/photos/{photo['id']}/locations", json={
+        "latitude": 51.5, "longitude": 0, "label": "London candidate"}).json()
+    far = client.post(f"/api/photos/{photo['id']}/locations", json={
+        "latitude": 0, "longitude": 180, "label": "Other candidate"}).json()
+    client.patch(f"/api/locations/{near['id']}/review", json={"status": "confirmed"})
+    body = {"captured_at": "2026-06-21T13:00:00+01:00",
+            "capture_time_source": "Camera clock checked against published livestream",
+            "object_height": 1, "shadow_length": 0.5, "time_uncertainty_minutes": 5,
+            "tolerance_deg": 10}
+    assert client.post(f"/api/photos/{photo['id']}/solar-checks", json={
+        **body, "captured_at": "2026-06-21T13:00:00"}).status_code == 422
+    assert client.post(f"/api/photos/{photo['id']}/solar-checks", json={
+        **body, "shadow_azimuth_deg": 180}).status_code == 422
+    check = client.post(f"/api/photos/{photo['id']}/solar-checks", json=body).json()
+    assert check["captured_at"] == "2026-06-21T12:00:00+00:00"
+    assert {row["location_id"] for row in check["results"]} == {near["id"], far["id"]}
+    assert next(row for row in check["results"] if row["location_id"] == near["id"])["status"] == "elevation_only"
+    assert next(row for row in check["results"] if row["location_id"] == far["id"])["status"] == "sun_below_horizon"
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    assert len(snapshot["solar_checks"]) == 1
+    assert next(loc for loc in snapshot["locations"] if loc["id"] == near["id"])["review_status"] == "confirmed"
+    bundle = tmp_path / "shadow.zip"
+    app.state.board.export_bundle(case_id, bundle)
+    with zipfile.ZipFile(bundle) as archive:
+        assert len(json.loads(archive.read("manifest.json"))["solar_checks"]) == 1
+    assert client.delete(f"/api/solar-checks/{check['id']}").status_code == 200
+    assert client.get(f"/api/cases/{case_id}").json()["solar_checks"] == []

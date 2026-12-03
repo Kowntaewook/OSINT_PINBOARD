@@ -57,6 +57,33 @@ class ProfileMatchPatch(BaseModel):
     source_url: str | None = None
 
 
+class RelationshipClaimIn(BaseModel):
+    relation: str
+    target_person_id: str | None = None
+    target_entity_id: str | None = None
+    source_excerpt: str
+    source_url: str
+    source_date: str | None = None
+
+
+class RelationshipClaimPatch(BaseModel):
+    review_status: str | None = None
+    source_excerpt: str | None = None
+    source_url: str | None = None
+    source_date: str | None = None
+
+
+class SolarCheckIn(BaseModel):
+    captured_at: str
+    capture_time_source: str
+    object_height: float
+    shadow_length: float
+    time_uncertainty_minutes: int = 0
+    shadow_azimuth_deg: float | None = None
+    direction_source: str | None = None
+    tolerance_deg: float = 10
+
+
 class EntityIn(BaseModel):
     type: str
     value: str
@@ -191,6 +218,21 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         board.store.delete_profile_match(match_id)
         return {"ok": True}
 
+    @app.post("/api/people/{person_id}/relationship-claims", dependencies=protected, status_code=201)
+    def add_relationship_claim(person_id: str, body: RelationshipClaimIn):
+        return board.store.add_relationship_claim(person_id, body.relation, body.source_excerpt,
+            body.source_url, body.target_person_id, body.target_entity_id, body.source_date)
+
+    @app.patch("/api/relationship-claims/{claim_id}", dependencies=protected)
+    def update_relationship_claim(claim_id: str, body: RelationshipClaimPatch):
+        return board.store.update_relationship_claim(claim_id, body.review_status,
+            body.source_excerpt, body.source_url, body.source_date)
+
+    @app.delete("/api/relationship-claims/{claim_id}", dependencies=protected)
+    def delete_relationship_claim(claim_id: str):
+        board.store.delete_relationship_claim(claim_id)
+        return {"ok": True}
+
     @app.post("/api/cases/{case_id}/entities", dependencies=protected, status_code=201)
     def add_entity(case_id: str, body: EntityIn):
         return board.add_entity(case_id, body.type, body.value, body.label, body.source_url)
@@ -287,6 +329,17 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @app.patch("/api/locations/{location_id}/review", dependencies=protected)
     def review_location(location_id: str, body: ReviewIn):
         return board.store.set_location_review(location_id, body.status)
+
+    @app.post("/api/photos/{photo_id}/solar-checks", dependencies=protected, status_code=201)
+    def add_solar_check(photo_id: str, body: SolarCheckIn):
+        return board.store.add_solar_check(photo_id, body.captured_at, body.capture_time_source,
+            body.object_height, body.shadow_length, body.time_uncertainty_minutes,
+            body.shadow_azimuth_deg, body.direction_source, body.tolerance_deg)
+
+    @app.delete("/api/solar-checks/{check_id}", dependencies=protected)
+    def delete_solar_check(check_id: str):
+        board.store.delete_solar_check(check_id)
+        return {"ok": True}
 
     @app.get("/api/cases/{case_id}/bundle", dependencies=protected)
     def bundle(case_id: str):

@@ -18,6 +18,8 @@ export const demoSnapshot = {
   links: [{ id: 'link-1', source_id: 'user-entity', target_id: 'domain-entity', relation: 'Related account', created_at: created }],
   person_records: [],
   profile_matches: [],
+  relationship_claims: [],
+  solar_checks: [],
   photos: [{ id: 'demo-photo', entity_id: 'photo-entity', original_name: 'street-photo-01.jpg', mime: 'image/jpeg', size: 1840234, metadata: { Make: 'Demo camera' }, ocr_text: 'CENTRAL STATION', ocr_status: 'ok', created_at: created }],
   visual_clues: [
     { id: 'clue-1', photo_id: 'demo-photo', kind: 'storefront_sign', label: 'CENTRAL STATION', bbox: [120, 80, 380, 160], review_status: 'unreviewed', evidence: { model: 'illustrative' }, created_at: created },

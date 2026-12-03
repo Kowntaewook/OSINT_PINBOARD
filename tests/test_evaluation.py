@@ -13,6 +13,8 @@ def test_holdout_summary_uses_separate_scene_groups_and_nearest_rank_p90():
     assert summary["total"] == 4 and summary["ok"] == 3
     assert summary["top1_p90_nearest_rank_km"] == 1200
     assert summary["top1_over_1000_km"] == 1
+    assert summary["top1_hit_rate_all"]["25_km"] == 0.25
+    assert summary["return_rate_all"] == 0.75
     assert summary["by_environment"]["natural"]["total"] == 2
     assert summary["by_environment"]["night"]["error"] == 1
 

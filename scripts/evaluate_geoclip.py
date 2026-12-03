@@ -70,14 +70,24 @@ def summarize(rows: list[dict], include_groups: bool = True) -> dict:
         summary[f"{rank}_median_km"] = round(statistics.median(distances), 3) if distances else None
         summary[f"{rank}_p90_nearest_rank_km"] = round(sorted(distances)[math.ceil(0.9 * len(distances)) - 1], 3) if distances else None
         summary[f"{rank}_over_1000_km"] = sum(distance > 1000 for distance in distances)
+        summary[f"{rank}_over_1000_km_rate_all"] = round(
+            summary[f"{rank}_over_1000_km"] / len(rows), 4) if rows else None
         summary[f"{rank}_hits"] = {
             f"{threshold}_km": sum(distance <= threshold for distance in distances)
             for threshold in (1, 25, 200)
         }
+        summary[f"{rank}_hit_rate_all"] = {
+            key: round(hits / len(rows), 4) if rows else None
+            for key, hits in summary[f"{rank}_hits"].items()
+        }
+    summary["return_rate_all"] = round(len(valid) / len(rows), 4) if rows else None
     if include_groups:
         summary["by_environment"] = {environment: summarize(
             [row for row in rows if row.get("environment") == environment], False)
             for environment in sorted({row["environment"] for row in rows if row.get("environment")})}
+        summary["by_country"] = {country: summarize(
+            [row for row in rows if row.get("country") == country], False)
+            for country in sorted({row["country"] for row in rows if row.get("country")})}
     return summary
 
 
@@ -87,8 +97,14 @@ def main() -> None:
     parser.add_argument("--image-dir", type=Path, default=Path("/tmp/osint-geoclip-benchmark"))
     parser.add_argument("--output", type=Path, default=Path("/tmp/osint-geoclip-benchmark/results.json"))
     parser.add_argument("--download", action="store_true", help="Download the pinned Commons thumbnails")
+    parser.add_argument("--split", choices=("development", "final"),
+                        help="Evaluate only the preregistered split")
     args = parser.parse_args()
     samples = json.loads(args.manifest.read_text(encoding="utf-8"))
+    if args.split:
+        samples = [sample for sample in samples if sample.get("split") == args.split]
+        if len(samples) != 60:
+            raise ValueError(f"Expected 60 pinned {args.split} samples, got {len(samples)}")
     args.image_dir.mkdir(parents=True, exist_ok=True)
 
     # The production worker uses the same GeoCLIP.predict call and this same
@@ -101,6 +117,7 @@ def main() -> None:
         started = time.monotonic()
         row = {"id": sample["id"], "scene": sample["scene"],
                "environment": sample.get("environment"),
+               "country": sample.get("country"),
                "camera_location": [sample["latitude"], sample["longitude"]]}
         try:
             path = prepare_image(sample, args.image_dir, args.download)
@@ -122,7 +139,8 @@ def main() -> None:
         print(f"{row['id']}: {row['status']} top1={row.get('top1_km')} top5={row.get('top5_km')}", flush=True)
 
     result = {
-        "protocol": "Camera location vs. GeoCLIP top five unique coordinates; JPEG 960px thumbnail, EXIF stripped",
+        "protocol": "Camera location vs. GeoCLIP top five unique coordinates; pinned JPEG dimensions and SHA-256; EXIF stripped",
+        "split": args.split,
         "model": "GeoCLIP",
         "versions": {name: version(name) for name in ("geoclip", "torch", "Pillow")},
         "platform": platform.platform(),

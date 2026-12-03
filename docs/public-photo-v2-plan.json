@@ -1,0 +1,14 @@
+[
+  {"id":"day_01","scene":"daylight_street","environment":"street","country":"US","title":"File:139 Market.jpg","latitude":32.780533,"longitude":-79.932708},
+  {"id":"day_02","scene":"daylight_street","environment":"street","country":"US","title":"File:Market Street, Philadelphia 2.jpeg","latitude":39.951462,"longitude":-75.155006},
+  {"id":"day_03","scene":"daylight_street","environment":"street","country":"GB","title":"File:2, Market Street.jpg","latitude":52.206210,"longitude":0.120374},
+  {"id":"night_01","scene":"night_street","environment":"night","country":"CN","title":"File:Street crossing by night (8440593055).jpg","latitude":39.939572,"longitude":116.410575},
+  {"id":"night_02","scene":"night_street","environment":"night","country":"GB","title":"File:Street by night (15539975396).jpg","latitude":51.504380,"longitude":-0.110131},
+  {"id":"night_03","scene":"night_street","environment":"night","country":"ES","title":"File:Empty road at night.jpg","latitude":39.465181,"longitude":-6.381505},
+  {"id":"nature_01","scene":"nature","environment":"nature","country":"IN","title":"File:Landscape of a Forest.jpg","latitude":12.458560,"longitude":75.718417},
+  {"id":"nature_02","scene":"nature","environment":"nature","country":"SI","title":"File:Forest on valley.jpg","latitude":46.360600,"longitude":13.589723},
+  {"id":"nature_03","scene":"nature","environment":"nature","country":"CA","title":"File:Okanagan Lake - Kelowna City Park.jpg","latitude":49.885426,"longitude":-119.502628},
+  {"id":"inside_01","scene":"interior","environment":"interior","country":"AU","title":"File:Cafe interior in South Fremantle.jpg","latitude":-32.072530,"longitude":115.753160},
+  {"id":"inside_02","scene":"interior","environment":"interior","country":"CA","title":"File:Tuscany C-Train station interior.jpg","latitude":51.134247,"longitude":-114.238425},
+  {"id":"inside_03","scene":"interior","environment":"interior","country":"CA","title":"File:Inside the Gare Centrale du CN, CN Central Station.jpg","latitude":45.500000,"longitude":-73.566000}
+]

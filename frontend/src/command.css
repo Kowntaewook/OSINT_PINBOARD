@@ -120,10 +120,13 @@
 .cc-left-actions .cc-person-button{grid-column:1/-1;border-color:#a6474e;color:#f1cccc}
 .cc-person-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:start}
 .cc-person-card{background:#1d191a;border:1px solid #653b3e;min-width:0}
-.cc-person-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px;border-bottom:1px solid #603639}
+.cc-person-card-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px;border-bottom:1px solid #603639}
+.cc-person-card-head>div:first-child{flex:1 1 220px;min-width:0}
 .cc-person-card-head span{color:#e45962;font:9px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.12em}
 .cc-person-card-head h2{margin:8px 0 5px;color:#f1dddd;font-size:18px;overflow-wrap:anywhere}
 .cc-person-card-head small,.cc-person-candidates small{color:#aa9899;font-size:10px}
+.cc-person-card-head>div:first-child>small{display:block;margin-top:4px}
+.cc-person-card-head>div:first-child>small+small{margin-top:7px}
 .cc-person-card-head>button,.cc-person-detail{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 9px;background:#241f20;border:1px solid #714245;color:#e0caca;font-size:10px;white-space:nowrap}
 .cc-person-candidates{padding:5px 12px}
 .cc-person-candidates>button{display:flex;align-items:center;gap:10px;width:100%;min-height:59px;text-align:left;padding:8px 5px;background:none;border:0;border-bottom:1px solid #543134;color:#e2cfcf}
@@ -140,7 +143,7 @@
 .cc-account-check a{font-size:10px;white-space:nowrap}
 .cc-person-detail{margin:2px 17px 17px}
 @media(max-width:850px){.cc-person-card-head>button,.cc-person-detail{min-height:44px}}
-@media(max-width:520px){.cc-person-card-head{flex-direction:column}.cc-person-card-head>button{width:100%}}
+@media(max-width:520px){.cc-person-card-head{flex-direction:column}.cc-person-card-head>div:first-child{flex:0 1 auto;width:100%}.cc-person-card-head>button{width:100%}}
 
 .cc-people-sources .cc-section-head{margin-bottom:12px}
 .cc-people-source{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:38px;border-bottom:1px solid #3d2b2e;color:#dbc9ca;font-size:11px}
@@ -193,6 +196,10 @@
 .cc-review-note{margin:9px 0 0;color:#c8b5b7;font-size:11px;line-height:1.5}
 
 .cc-person-head-actions{display:flex;flex-wrap:wrap;gap:8px}
+.cc-person-card-head .cc-person-head-actions{flex:0 1 auto;min-width:0}
+.cc-person-card-head .cc-person-head-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 10px;border:1px solid #714245;border-radius:2px;background:#241f20;color:#e0caca;font-size:11px;font-weight:650;line-height:1.2;white-space:nowrap}
+.cc-person-card-head .cc-person-head-actions button:hover{border-color:#d45e67;background:#302225;color:#f4dddf}
+.cc-person-card-head .cc-person-head-actions button svg{flex:none;color:#e45b64}
 .cc-person-section-title{display:flex;align-items:center;gap:9px;margin:28px 0 12px;padding-bottom:9px;border-bottom:1px solid #58363a}
 .cc-person-section-title h2{margin:0;color:#ead1d2;font-size:13px;font-weight:700;letter-spacing:.01em}
 .cc-person-section-title span{color:#e35b64;font:11px ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums}
@@ -201,7 +208,7 @@
 .cc-distinct-person .cc-person-card-head small{display:block;max-width:48ch;color:#d7b7bb;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
 .cc-distinct-person .cc-person-candidates>button small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cc-person-record-empty{margin:0}
-@media(max-width:520px){.cc-people-head{flex-direction:column}.cc-person-head-actions{width:100%}.cc-person-head-actions button{flex:1;max-width:none}}
+@media(max-width:520px){.cc-people-head{flex-direction:column}.cc-person-head-actions{width:100%}.cc-person-head-actions button{flex:1;max-width:none}.cc-person-card-head .cc-person-head-actions button{min-height:44px}}
 
 .cc-distinct-person .cc-person-card-head .cc-person-head-actions{justify-content:flex-end}
 .cc-distinct-person .cc-person-card-head .cc-person-head-actions button{white-space:nowrap}

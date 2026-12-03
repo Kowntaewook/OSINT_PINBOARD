@@ -38,7 +38,7 @@ pinboard location review LOCATION_ID confirmed
 pinboard export CASE_ID ./case-bundle.zip
 ```
 
-각 명령은 JSON을 출력합니다. `CASE_ID`, `PHOTO_ID`, `LOCATION_ID`는 이전 명령의 결과에서 얻습니다. `photo predict`에는 GeoCLIP 설치가 필요합니다. 사진에 GPS가 있으면 `photo add` 과정에서 `exif` 위치 후보가 자동으로 생깁니다. `photo clues`는 별도 실행 시에만 OCR 문구를 Wikipedia API에 보내며, 문서 제목과 OCR 문구가 비슷하고 문서에 좌표가 있을 때 후보로 저장합니다. GeoCLIP 후보와의 거리는 두 작업을 어느 순서로 실행해도 근거에 남습니다. OCR 설치나 언어 데이터 추가 후에는 `photo analyze`로 같은 사진을 다시 분석할 수 있으며 기존 위치 후보와 검토 기록은 유지됩니다. Wikipedia 문서 좌표는 랜드마크의 위치일 수 있으므로 촬영 지점과 혼동하지 마세요. 단서가 부족하면 후보가 없거나 틀릴 수 있으므로 `location review`로 사람이 판단을 기록하세요.
+각 명령은 JSON을 출력합니다. `CASE_ID`, `PHOTO_ID`, `LOCATION_ID`는 이전 명령의 결과에서 얻습니다. `photo predict`에는 GeoCLIP 설치가 필요합니다. 사진에 GPS가 있으면 `photo add` 과정에서 `exif` 위치 후보가 자동으로 생깁니다. `photo clues`는 별도 실행 시에만 OCR 문구를 Wikipedia API에 보내며, 문서 제목과 OCR 문구가 비슷하고 문서에 좌표가 있을 때 후보로 저장합니다. 아직 검토하지 않은 OCR 후보에는 GeoCLIP 후보와의 거리를 두 작업의 실행 순서와 관계없이 기록하며 재예측 시 갱신합니다. 검토 완료 후보에 대한 재예측은 기존 근거를 바꾸지 않습니다. OCR 설치나 언어 데이터 추가 후에는 `photo analyze`로 같은 사진을 다시 분석할 수 있으며 기존 위치 후보와 검토 기록은 유지됩니다. Wikipedia 문서 좌표는 랜드마크의 위치일 수 있으므로 촬영 지점과 혼동하지 마세요. 단서가 부족하면 후보가 없거나 틀릴 수 있으므로 `location review`로 사람이 판단을 기록하세요.
 
 공개 출처 조회는 요청했을 때만 실행됩니다.
 
@@ -51,7 +51,7 @@ pinboard lookup CASE_ID some-user --type username --source github --source gitla
 pinboard lookup CASE_ID user@example.org --type email --source email_domain
 ```
 
-지원 출처는 Cloudflare DNS, RDAP, crt.sh 인증서 로그, Shodan InternetDB, GitHub 공개 프로필, GitLab 공개 프로필입니다. 조회 결과가 비거나 호출 제한에 걸려도 실행 기록에 상태를 남깁니다. 동일한 사용자 이름이 여러 서비스에 있다는 사실만으로 동일 인물임을 확정하지 마세요.
+지원 출처는 Cloudflare DNS, RDAP, crt.sh 인증서 로그, Shodan InternetDB, GitHub 공개 프로필, GitLab 공개 프로필입니다. 조회 결과가 비거나 호출 제한에 걸려도 실행 기록에 상태를 남깁니다. API에서 `sources`를 생략하면 해당 유형의 기본 출처를 사용하고, 빈 배열을 지정하면 422 오류를 반환합니다. GeoCLIP 예측이 실패해도 사건 실행 기록에 오류를 남깁니다. 동일한 사용자 이름이 여러 서비스에 있다는 사실만으로 동일 인물임을 확정하지 마세요.
 
 GitHub와 GitLab 프로필은 별개의 엔터티로 저장해 각각 검토할 수 있습니다. 이전 버전에서 조회한 사용자 이름의 관찰은 그대로 보존되므로, 이전 사건의 서비스별 계정 판단은 다시 조회해 확인하세요. 이메일 주소는 `@` 앞부분의 대소문자를 보존합니다.
 
@@ -65,7 +65,7 @@ pinboard link CASE_ID SOURCE_ENTITY_ID TARGET_ENTITY_ID related_to
 pinboard unlink LINK_ID
 ```
 
-`pinboard --help` 또는 `pinboard <명령> --help`에서 전체 인자를 확인할 수 있습니다. `--data-dir` 또는 `OSINT_PINBOARD_DATA`로 데이터 위치를 바꿀 수 있습니다. 기본 위치는 `~/.local/share/osint-pinboard`입니다.
+`pinboard --help` 또는 `pinboard <명령> --help`에서 전체 인자를 확인할 수 있습니다. `--data-dir` 또는 `OSINT_PINBOARD_DATA`로 데이터 위치를 바꿀 수 있습니다. 기본 위치는 `~/.local/share/osint-pinboard`입니다. 사건 메모는 최대 20,000자이며 초과하면 저장하지 않고 오류를 반환합니다.
 
 ## 로컬 REST API
 
@@ -96,6 +96,7 @@ CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `m
 
 - 사건, 엔터티, 관찰, 관계, 사진, 위치 후보, 조회 실행 기록을 SQLite에 저장합니다. 관찰마다 출처 URL과 수집 시간을 남깁니다.
 - 사진은 로컬 `uploads/`에 보관합니다. JPEG, PNG, WebP, TIFF, HEIC을 허용하며 업로드 크기 제한은 20 MB입니다. HEIC 판독에는 해당 형식을 지원하는 Pillow 또는 ExifTool이 필요합니다.
+- macOS/Linux에서 로컬 데이터 디렉터리와 `uploads/`는 소유자만 접근하도록 설정하고, SQLite 본체와 WAL·SHM 파일은 소유자만 읽고 쓸 수 있도록 설정합니다. 기존 데이터 디렉터리를 지정해도 해당 권한을 적용합니다.
 - 위치 후보는 `exif`, `geoclip`, `ocr_wikipedia`, `manual` 중 생성 방법을 표시하고, 검토 상태를 별도로 보관합니다. GeoCLIP 점수는 순위 신호이며 검증된 정확도나 확률로 해석하면 안 됩니다. OCR 장소명 검색은 [MediaWiki 검색·좌표 API](https://www.mediawiki.org/wiki/API:Search) 결과를 근거로 쓰며, 건물의 외형이나 도로 표지를 독립적으로 식별하는 기능은 아직 없습니다.
 - 업로드와 기본 분석만으로 공개 조회 서비스에 사진을 전송하지 않습니다. `lookup`은 조회 대상을 해당 서비스에, `photo clues`는 OCR 문구를 Wikipedia에 보내므로 요청 전에 확인하세요.
 - 사건 내보내기에는 원본 사진과 EXIF 위치가 포함될 수 있습니다. 공유 전 내용을 확인하세요.

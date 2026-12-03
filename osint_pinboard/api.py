@@ -37,7 +37,7 @@ class EntityIn(BaseModel):
 class LookupIn(BaseModel):
     value: str
     type: str | None = None
-    sources: list[str] | None = None
+    sources: list[str] | None = Field(default=None, min_length=1)
 
 
 class ReviewIn(BaseModel):

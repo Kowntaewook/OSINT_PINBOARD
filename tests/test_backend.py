@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import stat
 import shutil
 import subprocess
 import sys
@@ -69,6 +70,45 @@ def test_case_evidence_review_and_auth(api, tmp_path):
     assert (tmp_path / "api_token").stat().st_mode & 0o077 == 0
 
 
+def test_case_notes_reject_overlong_input_without_losing_saved_text(api):
+    client, _ = api
+    notes = "a" * 20000
+    assert client.post("/api/cases", json={"title": "Too long", "notes": notes + "b"}).status_code == 422
+    case = client.post("/api/cases", json={"title": "Notes", "notes": notes}).json()
+    assert case["notes"] == notes
+    response = client.patch(f"/api/cases/{case['id']}", json={"notes": notes + "b"})
+    assert response.status_code == 422
+    assert client.get(f"/api/cases/{case['id']}").json()["case"]["notes"] == notes
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_existing_data_directory_and_database_are_private(tmp_path):
+    from osint_pinboard.db import Store
+
+    root = tmp_path / "existing-data"
+    root.mkdir(mode=0o755)
+    root.chmod(0o755)
+    uploads = root / "uploads"
+    uploads.mkdir(mode=0o755)
+    uploads.chmod(0o755)
+    store = Store(root)
+    try:
+        for directory in (root, uploads):
+            assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+        database = root / "pinboard.sqlite3"
+        for path in (database, root / "pinboard.sqlite3-wal", root / "pinboard.sqlite3-shm"):
+            assert path.exists()
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    finally:
+        store.close()
+    database.chmod(0o644)
+    store = Store(root)
+    try:
+        assert stat.S_IMODE(database.stat().st_mode) == 0o600
+    finally:
+        store.close()
+
+
 def test_lookup_persists_source_and_run_without_network(api, monkeypatch):
     client, _ = api
     case_id = client.post("/api/cases", json={"title": "Lookup"}).json()["id"]
@@ -81,6 +121,11 @@ def test_lookup_persists_source_and_run_without_network(api, monkeypatch):
         ))
 
     monkeypatch.setitem(PROVIDERS, "fixture", ({"domain"}, fake_source))
+    assert client.post(f"/api/cases/{case_id}/lookup",
+                       json={"value": "no-network.example", "sources": []}).status_code == 422
+    with pytest.raises(ValueError, match="source"):
+        api[1].state.board.lookup(case_id, "no-network.example", sources=[])
+    assert client.get(f"/api/cases/{case_id}").json()["entities"] == []
     result = client.post(f"/api/cases/{case_id}/lookup",
                          json={"value": "Example.org", "sources": ["fixture"]}).json()
     assert result["sources"]["fixture"]["saved"] == 1
@@ -272,6 +317,54 @@ def test_ocr_clue_gets_model_distance_when_prediction_runs_later(api, monkeypatc
     updated = next(place for place in client.get(f"/api/cases/{case_id}").json()["locations"]
                    if place["id"] == clue["id"])
     assert updated["evidence"]["nearest_model_candidate"]["location_id"] == predicted["id"]
+
+
+def test_model_reprediction_does_not_replace_reviewed_clue_evidence(api, monkeypatch):
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "Reviewed clue"}).json()["id"]
+    monkeypatch.setattr("osint_pinboard.service.analyze_photo",
+                        lambda path: PhotoAnalysis({}, None, "Eiffel Tower", "ok: eng"))
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("tower.jpg", jpeg(), "image/jpeg")}).json()
+    monkeypatch.setattr("osint_pinboard.clues.fetch_json", lambda url: {"query": {"pages": {
+        "9232": {"title": "Eiffel Tower", "index": 1,
+                 "coordinates": [{"lat": 48.85822222, "lon": 2.2945}]}}}})
+    clue = client.post(f"/api/photos/{photo['id']}/clues/search").json()["locations"][0]
+    model_points = [{"latitude": 48.9, "longitude": 2.3, "score": 0.01}]
+    monkeypatch.setattr("osint_pinboard.service.predict_locations", lambda path: model_points)
+    first = client.post(f"/api/photos/{photo['id']}/predict").json()["locations"][0]
+    model_points[:] = [{"latitude": 48.8585, "longitude": 2.2945, "score": 0.02}]
+    second = client.post(f"/api/photos/{photo['id']}/predict").json()["locations"][0]
+    unreviewed = app.state.board.store.get_location(clue["id"])
+    assert unreviewed["evidence"]["nearest_model_candidate"]["location_id"] == second["id"]
+    assert unreviewed["evidence"]["nearest_model_candidate"]["location_id"] != first["id"]
+    reviewed = client.patch(f"/api/locations/{clue['id']}/review",
+                            json={"status": "confirmed"}).json()
+    original_evidence = reviewed["evidence"]
+    model_points[:] = [{"latitude": 48.85822222, "longitude": 2.2945, "score": 0.03}]
+    assert client.post(f"/api/photos/{photo['id']}/predict").status_code == 200
+    current = app.state.board.store.get_location(clue["id"])
+    assert current["review_status"] == "confirmed"
+    assert current["evidence"] == original_evidence
+    assert app.state.board.store.update_location_evidence(clue["id"], {"wrong": "replacement"})["evidence"] == original_evidence
+
+
+def test_model_failure_is_recorded_in_case_history(api, monkeypatch):
+    client, _ = api
+    case_id = client.post("/api/cases", json={"title": "Model failure"}).json()["id"]
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("street.jpg", jpeg(), "image/jpeg")}).json()
+
+    def unavailable(_):
+        raise RuntimeError("Model unavailable")
+
+    monkeypatch.setattr("osint_pinboard.service.predict_locations", unavailable)
+    assert client.post(f"/api/photos/{photo['id']}/predict").status_code == 503
+    runs = client.get(f"/api/cases/{case_id}").json()["runs"]
+    assert len(runs) == 1
+    assert runs[0]["provider"] == "geoclip"
+    assert runs[0]["status"] == "error"
+    assert "Model unavailable" in runs[0]["message"]
 
 
 def test_reanalysis_adds_later_ocr_without_losing_review(api, monkeypatch):

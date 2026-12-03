@@ -72,7 +72,7 @@ class Pinboard:
         if kind not in {"domain", "ip", "email", "username"}:
             raise ValueError("Lookup supports domain, ip, email and username")
         canonical, normalized = normalize(kind, value)
-        names = sources or [name for name, (kinds, _) in PROVIDERS.items() if kind in kinds]
+        names = sources if sources is not None else [name for name, (kinds, _) in PROVIDERS.items() if kind in kinds]
         if not names or any(name not in PROVIDERS or kind not in PROVIDERS[name][0] for name in names):
             raise ValueError("Unknown or inapplicable source")
         subject = self.store.upsert_entity(case_id, kind, canonical, normalized)
@@ -158,7 +158,13 @@ class Pinboard:
         photo = self.store.get_photo(photo_id)
         if not photo:
             raise KeyError("Photo not found")
-        points = predict_locations(self.photo_path(photo_id))
+        started = now()
+        try:
+            points = predict_locations(self.photo_path(photo_id))
+        except Exception as exc:
+            self.store.add_run(photo["case_id"], photo["entity_id"], "geoclip", "error",
+                               f"{type(exc).__name__}: {exc}", started)
+            raise
         locations = []
         for point in points[:5]:
             score = point.get("score")
@@ -173,13 +179,14 @@ class Pinboard:
             model_places = [place for place in case_locations
                             if place["photo_id"] == photo_id and place["method"] == "geoclip"]
             for clue in case_locations:
-                if clue["photo_id"] == photo_id and clue["method"] == "ocr_wikipedia":
+                if (clue["photo_id"] == photo_id and clue["method"] == "ocr_wikipedia"
+                        and clue["review_status"] == "unreviewed"):
                     evidence = {**clue["evidence"],
                                 "nearest_model_candidate": _nearest_model_candidate(clue, model_places)}
                     if evidence != clue["evidence"]:
                         self.store.update_location_evidence(clue["id"], evidence)
         self.store.add_run(photo["case_id"], photo["entity_id"], "geoclip", "ok",
-                           f"{len(locations)} candidates", now())
+                           f"{len(locations)} candidates", started)
         return {"photo_id": photo_id, "locations": locations}
 
     def reanalyze_photo(self, photo_id: str) -> dict[str, Any]:

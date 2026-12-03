@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import sqlite3
 import threading
 import uuid
@@ -9,6 +10,9 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
+
+
+MAX_CASE_NOTES = 20000
 
 
 def now() -> str:
@@ -34,10 +38,13 @@ class Store:
     def __init__(self, root: Path):
         self.root = Path(root).expanduser().resolve()
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.root.chmod(0o700)
         self.uploads = self.root / "uploads"
         self.uploads.mkdir(exist_ok=True, mode=0o700)
+        self.uploads.chmod(0o700)
         self.lock = threading.RLock()
-        self.conn = sqlite3.connect(self.root / "pinboard.sqlite3", check_same_thread=False)
+        database = self.root / "pinboard.sqlite3"
+        self.conn = sqlite3.connect(database, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         with self.lock:
             self.conn.execute("PRAGMA foreign_keys=ON")
@@ -95,6 +102,9 @@ class Store:
                 """
             )
             self.conn.commit()
+            for path in (database, Path(f"{database}-wal"), Path(f"{database}-shm")):
+                if path.exists():
+                    os.chmod(path, 0o600)
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
@@ -114,9 +124,11 @@ class Store:
         title = title.strip()
         if not title or len(title) > 160:
             raise ValueError("Case title must be 1–160 characters")
+        if len(notes) > MAX_CASE_NOTES:
+            raise ValueError(f"Case notes must be at most {MAX_CASE_NOTES} characters")
         case_id, timestamp = new_id(), now()
         with self.transaction() as db:
-            db.execute("INSERT INTO cases VALUES (?,?,?,?,?)", (case_id, title, notes[:20000], timestamp, timestamp))
+            db.execute("INSERT INTO cases VALUES (?,?,?,?,?)", (case_id, title, notes, timestamp, timestamp))
         return self.get_case(case_id)  # type: ignore[return-value]
 
     def list_cases(self) -> list[dict[str, Any]]:
@@ -139,11 +151,13 @@ class Store:
         self.require_case(case_id)
         if title is not None and (not title.strip() or len(title.strip()) > 160):
             raise ValueError("Case title must be 1–160 characters")
+        if notes is not None and len(notes) > MAX_CASE_NOTES:
+            raise ValueError(f"Case notes must be at most {MAX_CASE_NOTES} characters")
         with self.transaction() as db:
             if title is not None:
                 db.execute("UPDATE cases SET title=? WHERE id=?", (title.strip(), case_id))
             if notes is not None:
-                db.execute("UPDATE cases SET notes=? WHERE id=?", (notes[:20000], case_id))
+                db.execute("UPDATE cases SET notes=? WHERE id=?", (notes, case_id))
             db.execute("UPDATE cases SET updated_at=? WHERE id=?", (now(), case_id))
         return self.get_case(case_id)  # type: ignore[return-value]
 
@@ -315,11 +329,12 @@ class Store:
         if not location:
             raise KeyError("Location not found")
         with self.transaction() as db:
-            db.execute("UPDATE locations SET evidence=? WHERE id=?",
-                       (json.dumps(evidence, ensure_ascii=False), location_id))
-        photo = self.get_photo(location["photo_id"])
-        if photo:
-            self.touch(photo["case_id"])
+            changed = db.execute("UPDATE locations SET evidence=? WHERE id=? AND review_status='unreviewed'",
+                                 (json.dumps(evidence, ensure_ascii=False), location_id)).rowcount
+        if changed:
+            photo = self.get_photo(location["photo_id"])
+            if photo:
+                self.touch(photo["case_id"])
         return self.get_location(location_id)  # type: ignore[return-value]
 
     def set_location_review(self, location_id: str, status: str) -> dict[str, Any]:

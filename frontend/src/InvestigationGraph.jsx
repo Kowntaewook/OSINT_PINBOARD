@@ -3,7 +3,7 @@ import { ReactFlow, Background, BackgroundVariant, Controls, Handle, Position, M
 import '@xyflow/react/dist/style.css';
 import { clueText, entityText, methodText } from './api.js';
 
-const tone = { case: '#d8c6c6', photo: '#ef6c73', clue: '#c88990', location: '#e1545c', person: '#f28b8b', domain: '#c9a7a8', ip: '#c9a7a8', username: '#a99295', email: '#a99295', other: '#ad9fa0' };
+const tone = { case: '#d8c6c6', photo: '#ef6c73', clue: '#c88990', location: '#e1545c', person: '#f28b8b', person_record: '#f5bebf', domain: '#c9a7a8', ip: '#c9a7a8', username: '#a99295', email: '#a99295', other: '#ad9fa0' };
 
 function IsometricSymbol({ kind }) {
   const color = tone[kind] || tone.other;
@@ -45,12 +45,13 @@ function graphData(snapshot) {
   (snapshot.visual_clues || []).forEach(clue => lane.clue.push({ id: `clue:${clue.id}`, data: { kind: 'clue', typeLabel: clueText[clue.kind] || 'Visual clue', label: clue.label, meta: clue.review_status === 'confirmed' ? 'Confirmed clue' : clue.review_status === 'rejected' ? 'Rejected clue' : 'Review pending' }, ref: clue }));
   (snapshot.locations || []).forEach(loc => lane.location.push({ id: `location:${loc.id}`, data: { kind: 'location', typeLabel: methodText[loc.method] || 'Location candidate', label: loc.label || `${loc.latitude.toFixed(3)}, ${loc.longitude.toFixed(3)}`, meta: loc.source_visual_clue_review_status === 'rejected' ? 'Source clue rejected' : loc.source_visual_clue_review_status === 'missing' ? 'Source clue missing' : loc.review_status === 'confirmed' ? 'Confirmed candidate' : 'Location candidate' }, ref: loc }));
   (snapshot.entities || []).filter(entity => !photoIds.has(entity.id)).forEach(entity => lane.entity.push({ id: `entity:${entity.id}`, data: { kind: tone[entity.type] ? entity.type : 'other', typeLabel: entityText[entity.type] || entity.type, label: entity.label || entity.value, meta: entity.review_status === 'confirmed' ? 'Confirmed entity' : 'Public source' }, ref: entity }));
+  (snapshot.person_records || []).forEach(person => lane.entity.push({ id: `person:${person.id}`, data: { kind: 'person_record', typeLabel: 'PERSON RECORD', label: person.display_name, meta: person.distinguishing_details }, ref: person }));
   const cols = [{ name: 'photo', x: 250 }, { name: 'clue', x: 490 }, { name: 'location', x: 730 }, { name: 'entity', x: 490 }];
   cols.forEach(({ name, x }) => lane[name].forEach((node, index) => nodes.push({ ...node, type: 'object', position: { x, y: name === 'entity' ? 360 + index * 102 : 24 + index * 102 } })));
   photos.forEach(photo => {
     edges.push({ id: `contains:${photo.id}`, source: caseId, target: `photo:${photo.id}`, style: { strokeDasharray: '4 5', stroke: '#766367' } });
   });
-  lane.entity.forEach(({ ref }) => edges.push({ id: `contains:${ref.id}`, source: caseId, target: `entity:${ref.id}`, style: { strokeDasharray: '4 5', stroke: '#766367' } }));
+  lane.entity.forEach(({ id }) => edges.push({ id: `contains:${id}`, source: caseId, target: id, style: { strokeDasharray: '4 5', stroke: '#766367' } }));
   const photoIdByEntity = new Map(photos.map(photo => [photo.entity_id, photo.id]));
   (snapshot.visual_clues || []).forEach(clue => edges.push({ id: `photo-clue:${clue.id}`, source: `photo:${clue.photo_id}`, target: `clue:${clue.id}`, style: { stroke: '#a86d73' } }));
   (snapshot.locations || []).forEach(loc => {
@@ -62,6 +63,11 @@ function graphData(snapshot) {
     const target = photoIds.has(link.target_id) ? `photo:${photoIdByEntity.get(link.target_id)}` : `entity:${link.target_id}`;
     if (entityById.has(link.source_id) && entityById.has(link.target_id)) edges.push({ id: `link:${link.id}`, source, target, label: link.relation, style: { stroke: '#d96b73' } });
   });
+  (snapshot.profile_matches || []).forEach(match => edges.push({
+    id: `profile-match:${match.id}`, source: `person:${match.person_id}`, target: `entity:${match.profile_id}`,
+    label: `PROFILE · ${match.review_status.toUpperCase()}`,
+    style: { stroke: match.review_status === 'confirmed' ? '#ed626a' : match.review_status === 'rejected' ? '#756266' : '#b68a8e', strokeDasharray: match.review_status === 'unreviewed' ? '5 4' : undefined },
+  }));
   return { nodes, edges: edges.filter(e => nodes.some(n => n.id === e.source) && nodes.some(n => n.id === e.target)).map(edge => ({ ...edge, type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: edge.style?.stroke || '#766367' } })) };
 }
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
@@ -31,6 +31,30 @@ class CasePatch(BaseModel):
 class PhotoPatch(BaseModel):
     display_name: str | None = None
     notes: str | None = None
+
+
+class PersonRecordIn(BaseModel):
+    display_name: str
+    distinguishing_details: str
+    notes: str = ""
+
+
+class PersonRecordPatch(BaseModel):
+    display_name: str | None = None
+    distinguishing_details: str | None = None
+    notes: str | None = None
+
+
+class ProfileMatchIn(BaseModel):
+    profile_id: str
+    evidence: str
+    source_url: str | None = None
+
+
+class ProfileMatchPatch(BaseModel):
+    review_status: str | None = None
+    evidence: str | None = None
+    source_url: str | None = None
 
 
 class EntityIn(BaseModel):
@@ -135,6 +159,36 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @app.delete("/api/cases/{case_id}", dependencies=protected)
     def delete_case(case_id: str):
         board.delete_case(case_id)
+        return {"ok": True}
+
+    @app.post("/api/cases/{case_id}/people", dependencies=protected, status_code=201)
+    def create_person_record(case_id: str, body: PersonRecordIn):
+        return board.store.create_person_record(case_id, body.display_name,
+                                                body.distinguishing_details, body.notes)
+
+    @app.patch("/api/people/{person_id}", dependencies=protected)
+    def update_person_record(person_id: str, body: PersonRecordPatch):
+        return board.store.update_person_record(person_id, body.display_name,
+                                                body.distinguishing_details, body.notes)
+
+    @app.delete("/api/people/{person_id}", dependencies=protected)
+    def delete_person_record(person_id: str):
+        board.store.delete_person_record(person_id)
+        return {"ok": True}
+
+    @app.post("/api/people/{person_id}/profile-matches", dependencies=protected, status_code=201)
+    def add_profile_match(person_id: str, body: ProfileMatchIn):
+        return board.store.add_profile_match(person_id, body.profile_id,
+                                             body.evidence, body.source_url)
+
+    @app.patch("/api/profile-matches/{match_id}", dependencies=protected)
+    def update_profile_match(match_id: str, body: ProfileMatchPatch):
+        return board.store.update_profile_match(match_id, body.review_status,
+                                                body.evidence, body.source_url)
+
+    @app.delete("/api/profile-matches/{match_id}", dependencies=protected)
+    def delete_profile_match(match_id: str):
+        board.store.delete_profile_match(match_id)
         return {"ok": True}
 
     @app.post("/api/cases/{case_id}/entities", dependencies=protected, status_code=201)
@@ -253,11 +307,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(404, "Frontend build is missing; run npm install && npm run build in frontend/")
         return FileResponse(web_dir / "index.html", media_type="text/html")
 
-    @app.get("/earth-surface.jpg", include_in_schema=False)
+    @app.get("/earth-surface.webp", include_in_schema=False)
     def earth_texture():
-        if not (web_dir / "earth-surface.jpg").is_file():
+        if not (web_dir / "earth-surface.webp").is_file():
             raise HTTPException(404, "Earth texture is missing")
-        return FileResponse(web_dir / "earth-surface.jpg", media_type="image/jpeg")
+        return FileResponse(web_dir / "earth-surface.webp", media_type="image/webp")
+
+    @app.get("/earth-surface.jpg", include_in_schema=False)
+    def old_earth_texture():
+        return RedirectResponse("/earth-surface.webp")
 
     @app.get("/favicon.svg", include_in_schema=False)
     def favicon():

@@ -11,6 +11,9 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
+from urllib.parse import urlsplit
+
+from .subjects import normalize
 
 
 MAX_CASE_NOTES = 20000
@@ -119,6 +122,23 @@ class Store:
                     started_at TEXT NOT NULL, finished_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS runs_case ON runs(case_id);
+                CREATE TABLE IF NOT EXISTS person_records (
+                    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+                    display_name TEXT NOT NULL, normalized_name TEXT NOT NULL,
+                    distinguishing_details TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS person_records_case ON person_records(case_id);
+                CREATE TABLE IF NOT EXISTS profile_matches (
+                    id TEXT PRIMARY KEY,
+                    person_id TEXT NOT NULL REFERENCES person_records(id) ON DELETE CASCADE,
+                    profile_id TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+                    review_status TEXT NOT NULL DEFAULT 'unreviewed',
+                    evidence TEXT NOT NULL, source_url TEXT,
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                    UNIQUE(person_id, profile_id)
+                );
+                CREATE INDEX IF NOT EXISTS profile_matches_person ON profile_matches(person_id);
                 """
             )
             photo_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(photos)")}
@@ -278,6 +298,126 @@ class Store:
                 raise KeyError("Link not found")
             db.execute("DELETE FROM links WHERE id=?", (link_id,))
         self.touch(row["case_id"])
+
+    def create_person_record(self, case_id: str, display_name: str,
+                             distinguishing_details: str, notes: str = "") -> dict[str, Any]:
+        self.require_case(case_id)
+        name, normalized = normalize("person", display_name)
+        details = distinguishing_details.strip()
+        if not details or len(details) > 500:
+            raise ValueError("Distinguishing details must be 1–500 characters")
+        if len(notes) > MAX_CASE_NOTES:
+            raise ValueError(f"Person notes must be at most {MAX_CASE_NOTES} characters")
+        person_id, timestamp = new_id(), now()
+        with self.transaction() as db:
+            db.execute("INSERT INTO person_records VALUES (?,?,?,?,?,?,?,?)",
+                       (person_id, case_id, name, normalized, details, notes, timestamp, timestamp))
+        self.touch(case_id)
+        return self.get_person_record(person_id)  # type: ignore[return-value]
+
+    def get_person_record(self, person_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM person_records WHERE id=?", (person_id,)).fetchone()
+        return dict(row) if row else None
+
+    def update_person_record(self, person_id: str, display_name: str | None = None,
+                             distinguishing_details: str | None = None,
+                             notes: str | None = None) -> dict[str, Any]:
+        person = self.get_person_record(person_id)
+        if not person:
+            raise KeyError("Person record not found")
+        name, normalized = normalize("person", display_name) if display_name is not None else (
+            person["display_name"], person["normalized_name"])
+        details = distinguishing_details.strip() if distinguishing_details is not None else person["distinguishing_details"]
+        if not details or len(details) > 500:
+            raise ValueError("Distinguishing details must be 1–500 characters")
+        updated_notes = notes if notes is not None else person["notes"]
+        if len(updated_notes) > MAX_CASE_NOTES:
+            raise ValueError(f"Person notes must be at most {MAX_CASE_NOTES} characters")
+        with self.transaction() as db:
+            db.execute("UPDATE person_records SET display_name=?,normalized_name=?,distinguishing_details=?,"
+                       "notes=?,updated_at=? WHERE id=?",
+                       (name, normalized, details, updated_notes, now(), person_id))
+        self.touch(person["case_id"])
+        return self.get_person_record(person_id)  # type: ignore[return-value]
+
+    def delete_person_record(self, person_id: str) -> None:
+        person = self.get_person_record(person_id)
+        if not person:
+            raise KeyError("Person record not found")
+        with self.transaction() as db:
+            db.execute("DELETE FROM person_records WHERE id=?", (person_id,))
+        self.touch(person["case_id"])
+
+    def get_profile_match(self, match_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM profile_matches WHERE id=?", (match_id,)).fetchone()
+        return dict(row) if row else None
+
+    def add_profile_match(self, person_id: str, profile_id: str, evidence: str,
+                          source_url: str | None = None) -> dict[str, Any]:
+        person = self.get_person_record(person_id)
+        if not person:
+            raise KeyError("Person record not found")
+        profile = self.get_entity(profile_id)
+        if not profile or profile["case_id"] != person["case_id"]:
+            raise KeyError("Profile not found in person record's case")
+        if profile["type"] != "profile":
+            raise ValueError("Match target must be a public profile")
+        evidence = evidence.strip()
+        if not evidence or len(evidence) > 2000:
+            raise ValueError("Match evidence must be 1–2000 characters")
+        source_url = self._match_source_url(source_url)
+        match_id, timestamp = new_id(), now()
+        with self.transaction() as db:
+            existing = db.execute("SELECT id FROM profile_matches WHERE person_id=? AND profile_id=?",
+                                  (person_id, profile_id)).fetchone()
+            if existing:
+                raise ValueError("Profile already linked to this person; edit the existing link")
+            db.execute("INSERT INTO profile_matches VALUES (?,?,?,?,?,?,?,?)",
+                       (match_id, person_id, profile_id, "unreviewed", evidence, source_url,
+                        timestamp, timestamp))
+            row = db.execute("SELECT * FROM profile_matches WHERE person_id=? AND profile_id=?",
+                             (person_id, profile_id)).fetchone()
+        self.touch(person["case_id"])
+        return dict(row)
+
+    @staticmethod
+    def _match_source_url(value: str | None) -> str | None:
+        value = value.strip() if value else None
+        if value and (urlsplit(value).scheme not in {"http", "https"} or not urlsplit(value).hostname):
+            raise ValueError("Match source must be an HTTP(S) URL")
+        return value
+
+    def update_profile_match(self, match_id: str, review_status: str | None = None,
+                             evidence: str | None = None, source_url: str | None = None) -> dict[str, Any]:
+        match = self.get_profile_match(match_id)
+        if not match:
+            raise KeyError("Profile match not found")
+        if review_status is not None and review_status not in {"unreviewed", "confirmed", "rejected"}:
+            raise ValueError("Invalid review status")
+        updated_evidence = evidence.strip() if evidence is not None else match["evidence"]
+        if not updated_evidence or len(updated_evidence) > 2000:
+            raise ValueError("Match evidence must be 1–2000 characters")
+        updated_source = self._match_source_url(source_url) if source_url is not None else match["source_url"]
+        with self.transaction() as db:
+            db.execute("UPDATE profile_matches SET review_status=?,evidence=?,source_url=?,updated_at=? WHERE id=?",
+                       (review_status or match["review_status"], updated_evidence,
+                        updated_source, now(), match_id))
+        person = self.get_person_record(match["person_id"])
+        if person:
+            self.touch(person["case_id"])
+        return self.get_profile_match(match_id)  # type: ignore[return-value]
+
+    def delete_profile_match(self, match_id: str) -> None:
+        match = self.get_profile_match(match_id)
+        if not match:
+            raise KeyError("Profile match not found")
+        person = self.get_person_record(match["person_id"])
+        with self.transaction() as db:
+            db.execute("DELETE FROM profile_matches WHERE id=?", (match_id,))
+        if person:
+            self.touch(person["case_id"])
 
     def add_photo(self, case_id: str, entity_id: str, original_name: str, stored_name: str,
                   mime: str, size: int, sha256: str, metadata: dict[str, Any],
@@ -465,6 +605,9 @@ class Store:
             "links": ("SELECT * FROM links WHERE case_id=? ORDER BY created_at, id", (case_id,), ()),
             "photos": ("SELECT * FROM photos WHERE case_id=? ORDER BY created_at, id", (case_id,), ("metadata",)),
             "runs": ("SELECT * FROM runs WHERE case_id=? ORDER BY started_at, id", (case_id,), ()),
+            "person_records": ("SELECT * FROM person_records WHERE case_id=? ORDER BY created_at, id", (case_id,), ()),
+            "profile_matches": ("SELECT m.* FROM profile_matches m JOIN person_records p ON p.id=m.person_id "
+                                "WHERE p.case_id=? ORDER BY m.created_at, m.id", (case_id,), ()),
         }
         result: dict[str, Any] = {"case": case}
         with self.lock:

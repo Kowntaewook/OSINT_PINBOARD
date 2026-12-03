@@ -56,9 +56,10 @@ def test_browser_workspace_assets_are_served_without_api_token(api):
     script = re.search(r'src="(/assets/[^\"]+\.js)"', index.text)
     assert script is not None
     assert client.get(script.group(1), headers=public).status_code == 200
-    texture = client.get("/earth-surface.jpg", headers=public)
+    texture = client.get("/earth-surface.webp", headers=public)
     assert texture.status_code == 200
-    assert texture.headers["content-type"] == "image/jpeg"
+    assert texture.headers["content-type"] == "image/webp"
+    assert client.get("/earth-surface.jpg", headers=public, follow_redirects=False).status_code == 307
     assert client.get("/favicon.svg", headers=public).status_code == 200
     assert client.get("/api/cases", headers=public).status_code == 401
 
@@ -333,6 +334,93 @@ def test_person_lookup_keeps_name_matches_as_unreviewed_candidates(api, monkeypa
     assert repeated["subject"]["id"] == result["subject"]["id"]
     assert client.post(f"/api/cases/{case_id}/lookup",
                        json={"value": "https://example.org", "type": "person"}).status_code == 422
+
+
+def test_same_name_people_have_independent_profile_decisions(api, monkeypatch, tmp_path):
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "Namesakes"}).json()["id"]
+    other_case = client.post("/api/cases", json={"title": "Other case"}).json()["id"]
+    name_query = client.post(f"/api/cases/{case_id}/entities",
+                             json={"type": "person", "value": "Alex Morgan"}).json()
+    profile = client.post(f"/api/cases/{case_id}/entities",
+                          json={"type": "profile", "value": "https://example.org/alex"}).json()
+    other_profile = client.post(f"/api/cases/{other_case}/entities",
+                                json={"type": "profile", "value": "https://example.org/other"}).json()
+    lead = client.post(f"/api/cases/{case_id}/links", json={"source_id": name_query["id"],
+                         "target_id": profile["id"], "relation": "possible_profile_name_match"}).json()
+    first = client.post(f"/api/cases/{case_id}/people", json={
+        "display_name": "Alex Morgan", "distinguishing_details": "University researcher"}).json()
+    second = client.post(f"/api/cases/{case_id}/people", json={
+        "display_name": "Alex Morgan", "distinguishing_details": "Local athlete"}).json()
+    assert first["id"] != second["id"]
+    assert first["normalized_name"] == second["normalized_name"] == "alex morgan"
+    match_a = client.post(f"/api/people/{first['id']}/profile-matches", json={
+        "profile_id": profile["id"], "evidence": "Official biography links this account",
+        "source_url": "https://example.org/bio"}).json()
+    match_b = client.post(f"/api/people/{second['id']}/profile-matches", json={
+        "profile_id": profile["id"], "evidence": "Shared name only; ownership is unclear"}).json()
+    assert match_a["review_status"] == match_b["review_status"] == "unreviewed"
+    assert client.patch(f"/api/profile-matches/{match_a['id']}",
+                        json={"review_status": "confirmed"}).json()["review_status"] == "confirmed"
+    assert client.patch(f"/api/profile-matches/{match_b['id']}",
+                        json={"review_status": "rejected"}).json()["review_status"] == "rejected"
+    assert client.post(f"/api/people/{first['id']}/profile-matches", json={
+        "profile_id": profile["id"], "evidence": "Another note"}).status_code == 422
+    assert app.state.board.store.get_profile_match(match_a["id"])["evidence"] == "Official biography links this account"
+    assert client.post(f"/api/people/{first['id']}/profile-matches", json={
+        "profile_id": other_profile["id"], "evidence": "Wrong case"}).status_code == 404
+    assert client.post(f"/api/people/{first['id']}/profile-matches", json={
+        "profile_id": name_query["id"], "evidence": "Wrong type"}).status_code == 422
+    assert client.post(f"/api/people/{first['id']}/profile-matches", json={
+        "profile_id": profile["id"], "evidence": ""}).status_code == 422
+    assert client.patch(f"/api/profile-matches/{match_a['id']}",
+                        json={"source_url": "javascript:alert(1)"}).status_code == 422
+
+    monkeypatch.setitem(PROVIDERS, "wikidata_people", ({"person"}, lambda _name: LookupResult(
+        "wikidata_people", "ok", "No new candidates", [])))
+    repeated = client.post(f"/api/cases/{case_id}/lookup", json={
+        "value": "Alex Morgan", "type": "person", "sources": ["wikidata_people"]}).json()
+    assert repeated["subject"]["id"] == name_query["id"]
+    snapshot = client.get(f"/api/cases/{case_id}").json()
+    assert snapshot["schema_version"] == 3
+    assert len(snapshot["person_records"]) == 2
+    assert {item["review_status"] for item in snapshot["profile_matches"]} == {"confirmed", "rejected"}
+    assert next(item for item in snapshot["entities"] if item["id"] == profile["id"])["review_status"] == "unreviewed"
+    assert any(item["id"] == lead["id"] for item in snapshot["links"])
+    bundle = tmp_path / "namesakes.zip"
+    app.state.board.export_bundle(case_id, bundle)
+    with zipfile.ZipFile(bundle) as archive:
+        exported = json.loads(archive.read("manifest.json"))
+    assert len(exported["person_records"]) == len(exported["profile_matches"]) == 2
+
+    changed = client.patch(f"/api/people/{first['id']}", json={
+        "distinguishing_details": "Researcher, different city"}).json()
+    assert changed["distinguishing_details"] == "Researcher, different city"
+    assert client.delete(f"/api/people/{first['id']}").json() == {"ok": True}
+    remaining = client.get(f"/api/cases/{case_id}").json()
+    assert len(remaining["person_records"]) == len(remaining["profile_matches"]) == 1
+    assert any(item["id"] == profile["id"] for item in remaining["entities"])
+    assert any(item["id"] == lead["id"] for item in remaining["links"])
+    assert client.delete(f"/api/profile-matches/{match_b['id']}").json() == {"ok": True}
+    assert client.get(f"/api/cases/{case_id}").json()["profile_matches"] == []
+    assert client.delete(f"/api/entities/{name_query['id']}").json() == {"ok": True}
+    assert client.get(f"/api/cases/{case_id}").json()["person_records"][0]["id"] == second["id"]
+
+
+def test_person_records_survive_reopening_existing_case(tmp_path):
+    store = Store(tmp_path)
+    case = store.create_case("Existing")
+    profile = store.upsert_entity(case["id"], "profile", "https://example.org/user", "https://example.org/user")
+    person = store.create_person_record(case["id"], "Alex Morgan", "Person A")
+    match = store.add_profile_match(person["id"], profile["id"], "Public biography")
+    store.close()
+    reopened = Store(tmp_path)
+    try:
+        snapshot = reopened.snapshot(case["id"])
+        assert snapshot["person_records"][0]["id"] == person["id"]
+        assert snapshot["profile_matches"][0]["id"] == match["id"]
+    finally:
+        reopened.close()
 
 
 def test_bluesky_handle_lookup_requires_an_exact_public_profile(api, monkeypatch):
@@ -644,7 +732,7 @@ def test_visual_inspection_persists_clues_and_review_without_duplicates(api, mon
     assert repeated[1]["id"] == clue_id
     assert repeated[1]["review_status"] == "confirmed"
     snapshot = client.get(f"/api/cases/{case_id}").json()
-    assert snapshot["schema_version"] == 2
+    assert snapshot["schema_version"] == 3
     assert len(snapshot["visual_clues"]) == 2
     assert len([run for run in snapshot["runs"] if run["provider"] == "florence2"]) == 2
     assert main(["--data-dir", str(tmp_path), "visual", "review", clue_id, "rejected"]) == 0
@@ -884,3 +972,24 @@ def test_cli_case_flow(tmp_path, capsys):
     case = json.loads(capsys.readouterr().out)
     assert main(["--data-dir", data_dir, "case", "show", case["id"]]) == 0
     assert json.loads(capsys.readouterr().out)["case"]["title"] == "CLI case"
+
+
+def test_cli_distinct_person_and_profile_match(tmp_path, capsys):
+    data_dir = str(tmp_path / "cli-people")
+    store = Store(Path(data_dir))
+    case = store.create_case("CLI namesakes")
+    profile = store.upsert_entity(case["id"], "profile", "https://example.org/alex",
+                                  "https://example.org/alex")
+    store.close()
+    assert main(["--data-dir", data_dir, "person", "create", case["id"],
+                 "Alex Morgan", "Researcher"]) == 0
+    person = json.loads(capsys.readouterr().out)
+    assert main(["--data-dir", data_dir, "profile-match", "add", person["id"],
+                 profile["id"], "--evidence", "Official biography"]) == 0
+    match = json.loads(capsys.readouterr().out)
+    assert main(["--data-dir", data_dir, "profile-match", "review", match["id"],
+                 "confirmed"]) == 0
+    assert json.loads(capsys.readouterr().out)["review_status"] == "confirmed"
+    assert main(["--data-dir", data_dir, "case", "show", case["id"]]) == 0
+    snapshot = json.loads(capsys.readouterr().out)
+    assert snapshot["profile_matches"][0]["evidence"] == "Official biography"

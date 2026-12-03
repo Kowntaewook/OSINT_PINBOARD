@@ -52,6 +52,36 @@ def parser() -> argparse.ArgumentParser:
     delete = entity.add_parser("delete")
     delete.add_argument("entity_id")
 
+    person = commands.add_parser("person", help="Manage distinct person records within a case").add_subparsers(dest="action", required=True)
+    create = person.add_parser("create")
+    create.add_argument("case_id")
+    create.add_argument("display_name")
+    create.add_argument("distinguishing_details")
+    create.add_argument("--notes", default="")
+    update = person.add_parser("update")
+    update.add_argument("person_id")
+    update.add_argument("--name")
+    update.add_argument("--details")
+    update.add_argument("--notes")
+    show = person.add_parser("show")
+    show.add_argument("person_id")
+    delete = person.add_parser("delete")
+    delete.add_argument("person_id")
+
+    match = commands.add_parser("profile-match", help="Review a profile for one person record").add_subparsers(dest="action", required=True)
+    add = match.add_parser("add")
+    add.add_argument("person_id")
+    add.add_argument("profile_id")
+    add.add_argument("--evidence", required=True)
+    add.add_argument("--source-url")
+    review = match.add_parser("review")
+    review.add_argument("match_id")
+    review.add_argument("status", choices=["unreviewed", "confirmed", "rejected"])
+    review.add_argument("--evidence")
+    review.add_argument("--source-url")
+    delete = match.add_parser("delete")
+    delete.add_argument("match_id")
+
     link = commands.add_parser("link", help="Link two entities in a case")
     link.add_argument("case_id")
     link.add_argument("source_id")
@@ -147,6 +177,30 @@ def main(argv: list[str] | None = None) -> int:
                 result = board.store.set_entity_review(args.entity_id, args.status)
             else:
                 board.store.delete_entity(args.entity_id)
+                result = {"ok": True}
+        elif args.command == "person":
+            if args.action == "create":
+                result = board.store.create_person_record(args.case_id, args.display_name,
+                                                          args.distinguishing_details, args.notes)
+            elif args.action == "update":
+                result = board.store.update_person_record(args.person_id, args.name,
+                                                          args.details, args.notes)
+            elif args.action == "show":
+                result = board.store.get_person_record(args.person_id)
+                if result is None:
+                    raise KeyError("Person record not found")
+            else:
+                board.store.delete_person_record(args.person_id)
+                result = {"ok": True}
+        elif args.command == "profile-match":
+            if args.action == "add":
+                result = board.store.add_profile_match(args.person_id, args.profile_id,
+                                                       args.evidence, args.source_url)
+            elif args.action == "review":
+                result = board.store.update_profile_match(args.match_id, args.status,
+                                                          args.evidence, args.source_url)
+            else:
+                board.store.delete_profile_match(args.match_id)
                 result = {"ok": True}
         elif args.command == "link":
             result = board.store.add_link(args.case_id, args.source_id, args.target_id, args.relation)

@@ -5,7 +5,7 @@ OSINT Pinboard is a local investigation workspace. An investigator creates a cas
 ## Current scope
 
 - Python service, CLI, local REST API, and an English browser workspace with a 3D globe, relationship graph, photo evidence, and source activity.
-- Operator-initiated public-source lookups for domains, IP addresses, email domains, usernames, and name searches with unreviewed public profile candidates. A name search groups leads by spelling; it does not identify a unique person.
+- Operator-initiated public-source lookups for domains, IP addresses, email domains, usernames, and name searches with unreviewed public profile candidates. A name search groups leads by spelling. Separate person records distinguish namesakes, and each person-profile link carries its own evidence and review state.
 - Photo ingestion, metadata and OCR extraction, optional GeoCLIP predictions, optional local Florence-2 visual clues for text, signs and building regions, operator-initiated Wikipedia place lookup from OCR text or model-suggested landmark names, manual location candidates, and review decisions.
 - SQLite case storage and portable JSON/ZIP exports.
 

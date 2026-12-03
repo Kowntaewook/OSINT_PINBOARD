@@ -36,7 +36,7 @@ export default function StageGlobe({ locations = [], selected, onSelect }) {
   }, [ready, rotating, selected, size.width, size.height]);
   return <div className="stage-globe" ref={wrap}>
     <div className="stage-graticule" aria-hidden="true" />
-    <Globe ref={globe} width={size.width} height={size.height} globeImageUrl="/earth-surface.jpg" backgroundColor="rgba(0,0,0,0)" showGraticules atmosphereColor="#9b3e47" atmosphereAltitude={0.19} animateIn={false}
+    <Globe ref={globe} width={size.width} height={size.height} globeImageUrl="/earth-surface.webp" backgroundColor="rgba(0,0,0,0)" showGraticules atmosphereColor="#9b3e47" atmosphereAltitude={0.19} animateIn={false}
       pointsData={locations} pointLat="latitude" pointLng="longitude" pointAltitude={0.012} pointRadius={0.38} pointColor={loc => loc.review_status === 'confirmed' ? '#eacbcc' : loc.review_status === 'rejected' ? '#7f7475' : '#f04c55'} onPointClick={onSelect}
       htmlElementsData={locations} htmlLat="latitude" htmlLng="longitude" htmlAltitude={0.045} htmlElement={loc => marker(loc, onSelect, selected?.id === loc.id)}
       ringsData={selected ? [selected] : []} ringLat="latitude" ringLng="longitude" ringColor={() => ['#ef535c', '#ef535c00']} ringMaxRadius={4} ringPropagationSpeed={1.25} ringRepeatPeriod={1600} onGlobeReady={() => { setReady(true); window.requestAnimationFrame(() => globe.current?.pointOfView({ lat: 21, lng: 116, altitude: 1.38 }, 0)); }} />

@@ -5,11 +5,12 @@ import { Crosshair, Globe2, RotateCcw } from 'lucide-react';
 function marker(loc, onSelect, selected) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = `stage-marker ${loc.review_status || 'unreviewed'}`;
-  button.setAttribute('aria-label', `Select ${loc.label || 'location candidate'}`);
+  button.className = `stage-marker ${loc.review_status || 'unreviewed'}${selected ? ' selected' : ''}`;
+  button.setAttribute('aria-label', `Select ${loc.label || 'location candidate'}${loc.nearby_place ? ` near ${loc.nearby_place.name}` : ''}`);
   button.setAttribute('aria-pressed', String(selected));
+  button.title = `${loc.nearby_place?.display_name || loc.label || 'Location candidate'} · ${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`;
   button.innerHTML = '<span class="marker-pulse"></span><span class="marker-core"></span><span class="marker-caption"></span>';
-  button.querySelector('.marker-caption').textContent = loc.label || `${loc.latitude.toFixed(3)}, ${loc.longitude.toFixed(3)}`;
+  button.querySelector('.marker-caption').textContent = loc.nearby_place?.name || loc.label || `${loc.latitude.toFixed(3)}, ${loc.longitude.toFixed(3)}`;
   button.addEventListener('click', event => { event.stopPropagation(); onSelect(loc); });
   return button;
 }
@@ -33,12 +34,12 @@ export default function StageGlobe({ locations = [], selected, onSelect }) {
     controls.autoRotate = rotating && !selected;
     controls.autoRotateSpeed = 0.28;
     controls.enableDamping = true;
+    controls.minDistance = globe.current.getGlobeRadius() * 1.3;
   }, [ready, rotating, selected, size.width, size.height]);
   return <div className="stage-globe" ref={wrap}>
     <div className="stage-graticule" aria-hidden="true" />
-    <Globe ref={globe} width={size.width} height={size.height} globeImageUrl="/earth-surface.webp" backgroundColor="rgba(0,0,0,0)" showGraticules atmosphereColor="#9b3e47" atmosphereAltitude={0.19} animateIn={false}
-      pointsData={locations} pointLat="latitude" pointLng="longitude" pointAltitude={0.012} pointRadius={0.38} pointColor={loc => loc.review_status === 'confirmed' ? '#eacbcc' : loc.review_status === 'rejected' ? '#7f7475' : '#f04c55'} onPointClick={onSelect}
-      htmlElementsData={locations} htmlLat="latitude" htmlLng="longitude" htmlAltitude={0.045} htmlElement={loc => marker(loc, onSelect, selected?.id === loc.id)}
+    <Globe ref={globe} width={size.width} height={size.height} globeImageUrl="/earth-surface.webp" backgroundColor="rgba(0,0,0,0)" showGraticules={false} atmosphereColor="#a6434a" atmosphereAltitude={0.12} animateIn={false}
+      htmlElementsData={locations} htmlLat="latitude" htmlLng="longitude" htmlAltitude={0.012} htmlElement={loc => marker(loc, onSelect, selected?.id === loc.id)}
       ringsData={selected ? [selected] : []} ringLat="latitude" ringLng="longitude" ringColor={() => ['#ef535c', '#ef535c00']} ringMaxRadius={4} ringPropagationSpeed={1.25} ringRepeatPeriod={1600} onGlobeReady={() => { setReady(true); window.requestAnimationFrame(() => globe.current?.pointOfView({ lat: 21, lng: 116, altitude: 1.38 }, 0)); }} />
     <div className="stage-corners" aria-hidden="true"><i/><i/><i/><i/></div>
     <div className="stage-label"><span className="signal-dot"/> GEO INTELLIGENCE / {locations.length} CANDIDATES</div>

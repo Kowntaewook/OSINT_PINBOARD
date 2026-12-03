@@ -6,6 +6,6 @@ __pycache__/
 .coverage
 dist/
 build/
-data/
+/data/
 .DS_Store
 frontend/node_modules/

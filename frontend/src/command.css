@@ -299,3 +299,21 @@
 .cc-video-frames small{font-size:9px;color:#ac8e92}
 .cc-video-frame-thumb{width:66px;height:44px;flex:none;overflow:hidden;background:#100c0d}
 .cc-video-frame-thumb img,.cc-video-frame-thumb .cc-photo-empty{width:100%;height:100%;object-fit:cover}
+.cc-place-hint{display:grid;gap:7px;margin:16px 0 0;padding:13px 14px;border:1px solid #8a4c50;background:linear-gradient(135deg,#2a1e20,#1b1718);overflow-wrap:anywhere}
+.cc-place-hint>span{color:#e2666d;font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.13em;font-weight:700}
+.cc-place-hint>strong{color:#f2dddd;font-size:15px;line-height:1.35}
+.cc-place-hint>small{color:#bba7a9;font-size:11px;line-height:1.45}
+.cc-place-hint>a{width:max-content;max-width:100%;font-size:10px;color:#ef969b}
+
+/* Keep the satellite surface visible when many model candidates overlap. */
+.stage-globe canvas{filter:none}
+.stage-marker{width:22px;height:22px;display:grid;place-items:center;gap:0;transform:translate(-11px,-11px);padding:0;border-radius:50%;z-index:1;pointer-events:auto}
+.stage-marker:hover,.stage-marker:focus-visible,.stage-marker.selected{z-index:5}
+.stage-marker .marker-core{width:7px;height:7px;flex:none;border:1.5px solid #ff6570;background:#ee454f;box-shadow:0 0 7px #ec465d;border-radius:50%}
+.stage-marker.selected .marker-core{width:11px;height:11px;background:#ffe8e9;border:2px solid #ff5260;box-shadow:0 0 12px #f7434e}
+.stage-marker .marker-pulse{display:none}
+.stage-marker.selected .marker-pulse{display:block;left:-5px;top:-5px;width:32px;height:32px;animation:marker-pulse 2.2s ease-out infinite}
+.stage-marker .marker-caption{display:none;position:absolute;left:24px;top:-4px;max-width:175px;overflow:hidden;text-overflow:ellipsis;padding:5px 7px;background:#100d0eef;border:1px solid #9b4a50;color:#f4e5e6;box-shadow:0 3px 12px #0009;font-size:10px;white-space:nowrap;text-align:left;pointer-events:none}
+.stage-marker:hover .marker-caption,.stage-marker:focus-visible .marker-caption,.stage-marker.selected .marker-caption{display:block}
+.stage-marker.rejected .marker-core{background:#7e7779;border-color:#aaa1a3;box-shadow:none}
+@media (prefers-reduced-motion:reduce){.stage-marker.selected .marker-pulse{animation:none}}

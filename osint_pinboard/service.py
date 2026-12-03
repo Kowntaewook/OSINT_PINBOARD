@@ -25,6 +25,7 @@ from .account_discovery import (check_public_accounts, handle_variants, maigret_
 from .photos import (MAX_PHOTO_BYTES, analyze_photo, geoclip_available, image_type,
                      plonk_available, predict_locations, predict_plonk_locations, validate_photo)
 from .location_evidence import compare_photo_locations
+from .place_names import nearest_place
 from .plonk_model import seed_for_photo_sha256, validate_result as validate_plonk_result
 from .providers import PROVIDERS, indexed_social_available
 from .subjects import detect, normalize
@@ -763,6 +764,8 @@ class Pinboard:
 
     def snapshot(self, case_id: str) -> dict[str, Any]:
         snapshot = self.store.snapshot(case_id)
+        for location in snapshot["locations"]:
+            location["nearby_place"] = nearest_place(location["latitude"], location["longitude"])
         return {"schema_version": 6, "exported_at": now(), **snapshot,
                 "location_comparisons": compare_photo_locations(snapshot)}
 

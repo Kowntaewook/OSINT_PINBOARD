@@ -102,6 +102,7 @@ def main() -> None:
     parser.add_argument("--gallery", choices=("default", "europe-025"), default="default",
                         help="GeoCLIP GPS gallery; Europe grid is a human-supplied regional prior")
     args = parser.parse_args()
+    manifest_sha256 = hashlib.sha256(args.manifest.read_bytes()).hexdigest()
     samples = json.loads(args.manifest.read_text(encoding="utf-8"))
     if args.split:
         samples = [sample for sample in samples if sample.get("split") == args.split]
@@ -151,6 +152,8 @@ def main() -> None:
         "split": args.split,
         "model": "GeoCLIP",
         "gallery": args.gallery,
+        "gallery_sha256": hashlib.sha256(model.gps_gallery.detach().cpu().numpy().tobytes()).hexdigest(),
+        "manifest_sha256": manifest_sha256,
         "versions": {name: version(name) for name in ("geoclip", "torch", "Pillow")},
         "platform": platform.platform(),
         "summary": summarize(rows),

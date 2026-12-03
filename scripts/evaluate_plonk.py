@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import platform
@@ -18,11 +19,20 @@ from scripts.evaluate_geoclip import prepare_image, summarize
 
 MODEL = "nicolas-dufour/PLONK_OSV_5M"
 MODEL_REVISION = "e23229f4dd91d52560e8827f5bb2c68257fa162f"
+ENCODER = "geolocal/StreetCLIP"
 ENCODER_REVISION = "e3561ba2ad9bf14c9efd6b0092607b8497efbfea"
 SEED = 20261203
 SAMPLES_PER_IMAGE = 32
 STEPS = 80
 RADIUS_KM = 25
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def rank_samples(samples: list[list[float]], limit: int = 5) -> list[dict]:
@@ -47,6 +57,30 @@ def rank_samples(samples: list[list[float]], limit: int = 5) -> list[dict]:
     return ranked
 
 
+def load_pinned_plonk():
+    """Load both checkpoints from exact cached revisions, never a moving main branch."""
+    import torch
+    from huggingface_hub import snapshot_download
+    import plonk.pipe as plonk_pipe
+
+    model_dir = snapshot_download(MODEL, revision=MODEL_REVISION, local_files_only=True)
+    encoder_dir = snapshot_download(ENCODER, revision=ENCODER_REVISION, local_files_only=True)
+    if MODEL_REVISION not in Path(model_dir).parts or ENCODER_REVISION not in Path(encoder_dir).parts:
+        raise RuntimeError("Pinned model revision is not cached")
+
+    class PinnedStreetClip(plonk_pipe.StreetClipFeatureExtractor):
+        def __init__(self, device=plonk_pipe.device):
+            self.device = device
+            self.emb_model = plonk_pipe.CLIPVisionModel.from_pretrained(encoder_dir).to(device)
+            self.processor = plonk_pipe.CLIPProcessor.from_pretrained(encoder_dir)
+
+    plonk_pipe.MODELS[model_dir] = plonk_pipe.MODELS[MODEL]
+    plonk_pipe.StreetClipFeatureExtractor = PinnedStreetClip
+    pipeline = plonk_pipe.PlonkPipeline(model_dir, device=torch.device("cpu"))
+    pipeline.pinned_encoder_dir = encoder_dir
+    return pipeline
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=Path("docs/street-evaluation-manifest.json"))
@@ -54,15 +88,15 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("/tmp/osint-street-evaluation/plonk-development.json"))
     parser.add_argument("--split", choices=("development", "final"), default="development")
     args = parser.parse_args()
+    manifest_sha256 = hashlib.sha256(args.manifest.read_bytes()).hexdigest()
     photos = [row for row in json.loads(args.manifest.read_text(encoding="utf-8"))
               if row["split"] == args.split]
     if len(photos) != 60:
         raise ValueError(f"Expected 60 {args.split} photos, got {len(photos)}")
 
     import torch
-    from plonk import PlonkPipeline
 
-    model = PlonkPipeline(MODEL, device=torch.device("cpu"))
+    model = load_pinned_plonk()
     rows = []
     for photo in photos:
         started = time.monotonic()
@@ -91,7 +125,10 @@ def main() -> None:
         print(f"{photo['id']}: {row['status']} top1={row.get('top1_km')} top5={row.get('top5_km')}", flush=True)
     result = {"protocol": "32 seeded samples, 80 steps, 25-km density-ranked medoids, five distinct candidates",
               "model": MODEL, "model_revision": MODEL_REVISION,
-              "encoder": "geolocal/StreetCLIP", "encoder_revision": ENCODER_REVISION,
+              "encoder": ENCODER, "encoder_revision": ENCODER_REVISION,
+              "model_weight_sha256": sha256_file(Path(model.model_path) / "model.safetensors"),
+              "encoder_weight_sha256": sha256_file(Path(model.pinned_encoder_dir) / "pytorch_model.bin"),
+              "manifest_sha256": manifest_sha256,
               "versions": {name: version(name) for name in ("diff-plonk", "torch", "transformers", "Pillow")},
               "platform": platform.platform(), "split": args.split, "summary": summarize(rows), "samples": rows}
     output = args.output.with_name(args.output.stem + ".failed.json") if result["summary"]["error"] else args.output

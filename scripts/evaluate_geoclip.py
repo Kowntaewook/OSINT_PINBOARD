@@ -99,6 +99,8 @@ def main() -> None:
     parser.add_argument("--download", action="store_true", help="Download the pinned Commons thumbnails")
     parser.add_argument("--split", choices=("development", "final"),
                         help="Evaluate only the preregistered split")
+    parser.add_argument("--gallery", choices=("default", "europe-025"), default="default",
+                        help="GeoCLIP GPS gallery; Europe grid is a human-supplied regional prior")
     args = parser.parse_args()
     samples = json.loads(args.manifest.read_text(encoding="utf-8"))
     if args.split:
@@ -112,6 +114,12 @@ def main() -> None:
     from geoclip import GeoCLIP
 
     model = GeoCLIP()
+    if args.gallery == "europe-025":
+        import torch
+        grid = [[34 + lat_index * 0.25, -25 + lon_index * 0.25]
+                for lat_index in range(153) for lon_index in range(281)]
+        model.gps_gallery = torch.tensor(grid, dtype=model.gps_gallery.dtype,
+                                         device=model.gps_gallery.device)
     rows = []
     for sample in samples:
         started = time.monotonic()
@@ -142,6 +150,7 @@ def main() -> None:
         "protocol": "Camera location vs. GeoCLIP top five unique coordinates; pinned JPEG dimensions and SHA-256; EXIF stripped",
         "split": args.split,
         "model": "GeoCLIP",
+        "gallery": args.gallery,
         "versions": {name: version(name) for name in ("geoclip", "torch", "Pillow")},
         "platform": platform.platform(),
         "summary": summarize(rows),

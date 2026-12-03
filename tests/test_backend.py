@@ -25,7 +25,8 @@ from osint_pinboard import providers
 from osint_pinboard.geo_worker import oriented_input, unique_candidates
 from osint_pinboard.photos import geoclip_available, predict_locations
 from osint_pinboard.photos import PhotoAnalysis
-from osint_pinboard.plonk_model import (ENCODER as PLONK_ENCODER, ENCODER_REVISION,
+from osint_pinboard.plonk_model import (CFG as PLONK_CFG, DIFF_PLONK_VERSION,
+                                       ENCODER as PLONK_ENCODER, ENCODER_REVISION,
                                        MODEL as PLONK_MODEL, MODEL_REVISION,
                                        seed_for_photo_sha256)
 from osint_pinboard.providers import PROVIDERS
@@ -61,7 +62,9 @@ def fake_plonk_result(latitude: float, longitude: float, seed: int,
             "model": PLONK_MODEL, "model_revision": MODEL_REVISION,
             "model_weight_sha256": "a" * 64, "encoder": PLONK_ENCODER,
             "encoder_revision": ENCODER_REVISION, "encoder_weight_sha256": "b" * 64,
-            "sample_count": 32, "steps": 80, "ranking_rule": "25-km neighborhood density"}
+            "sample_count": 32, "steps": 80, "cfg": PLONK_CFG,
+            "diff_plonk_version": DIFF_PLONK_VERSION,
+            "ranking_rule": "25-km neighborhood density"}
 
 
 @pytest.fixture
@@ -610,6 +613,7 @@ def test_plonk_research_candidates_keep_model_and_input_provenance(api, monkeypa
     assert place["review_status"] == "unreviewed"
     assert place["evidence"]["photo_sha256"] == photo["sha256"]
     assert place["evidence"]["encoder_revision"] == ENCODER_REVISION
+    assert place["evidence"]["cfg"] == PLONK_CFG
     assert place["evidence"]["raw_samples"] == result["samples"]
     assert seeds == [seed_for_photo_sha256(photo["sha256"])]
     comparison = app.state.board.snapshot(case_id)["location_comparisons"][0]
@@ -988,6 +992,36 @@ def test_place_search_budget_does_not_hide_direct_ocr(api, monkeypatch):
     assert result["phrases"] == calls
     assert len(calls) == 5
     assert calls[:3] == ["Direct OCR Place", "Big Ben", "LOCAL SHOP"]
+
+
+def test_place_search_sends_only_reviewed_phrases(api, monkeypatch):
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "Reviewed query"}).json()["id"]
+    monkeypatch.setattr("osint_pinboard.service.analyze_photo",
+                        lambda path: PhotoAnalysis({}, None, "ait\niin", "ok: eng"))
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("tower.jpg", jpeg(), "image/jpeg")}).json()
+    app.state.board.store.add_visual_clue(photo["id"], "building", "The Eiffel tower",
+                                          [0, 0, 50, 50], {"source": "model"})
+    phrases = client.get(f"/api/photos/{photo['id']}/clues/phrases").json()
+    assert [item["phrase"] for item in phrases] == ["ait", "iin", "The Eiffel tower"]
+    assert phrases[-1]["source"] == "visual_name"
+    calls = []
+
+    def wiki_response(phrase):
+        calls.append(phrase)
+        return []
+
+    monkeypatch.setattr("osint_pinboard.service.search_wikipedia_places", wiki_response)
+    result = client.post(f"/api/photos/{photo['id']}/clues/search",
+                         json={"phrases": ["The Eiffel tower"]})
+    assert result.status_code == 200
+    assert result.json()["phrases"] == calls == ["The Eiffel tower"]
+    assert client.post(f"/api/photos/{photo['id']}/clues/search",
+                       json={"phrases": ["invented place"]}).status_code == 422
+    assert client.post(f"/api/photos/{photo['id']}/clues/search",
+                       json={"phrases": ["ait", "ait"]}).status_code == 422
+    assert calls == ["The Eiffel tower"]
 
 
 def test_visual_worker_failure_is_recorded(api, monkeypatch):

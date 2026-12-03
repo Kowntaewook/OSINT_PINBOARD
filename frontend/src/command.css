@@ -103,6 +103,18 @@
 .cc-manage-actions button{flex:1}
 .cc-button.danger{background:#9b2932;border-color:#d94a52;color:#fff}
 .cc-modal strong{color:#f3dddd;overflow-wrap:anywhere}
+.cc-phrase-options{display:grid;gap:6px;max-height:min(300px,40vh);overflow:auto;padding:2px}
+.cc-phrase-options label{display:flex;align-items:flex-start;gap:11px;padding:10px;background:#1d191a;border:1px solid #423637;color:#eadada;cursor:pointer}
+.cc-phrase-options label:hover{border-color:#a95a5e}
+.cc-phrase-options input{margin:2px 0 0;accent-color:#e8434c;flex:none}
+.cc-phrase-options span{display:grid;gap:3px;min-width:0}
+.cc-phrase-options strong{font-size:12px;font-weight:650;overflow-wrap:anywhere}
+.cc-phrase-options small{color:#ac9394;font-size:10px}
+.cc-location-evidence p{margin:8px 0;overflow-wrap:anywhere}
+.cc-location-evidence a{display:inline-block;margin:4px 0 10px;font-size:12px}
+.cc-location-evidence details{border-top:1px solid #50383b;padding-top:10px}
+.cc-location-evidence summary{cursor:pointer;color:#d5abab;font-size:11px}
+.cc-location-evidence pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px;line-height:1.5;max-height:240px;overflow:auto}
 @media(max-width:850px){.cc-case-actions button,.cc-manage-actions button{min-height:44px}}
 
 .cc-left-actions .cc-person-button{grid-column:1/-1;border-color:#a6474e;color:#f1cccc}

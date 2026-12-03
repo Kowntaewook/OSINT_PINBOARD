@@ -1,0 +1,230 @@
+{
+  "purpose": "Exploratory public-photo workflow rehearsal; not an independent accuracy estimate",
+  "date": "2026-12-03",
+  "photos": [
+    {
+      "id": "paris_landmark",
+      "source_page": "https://commons.wikimedia.org/wiki/File:The_Eiffel_Tower_in_Paris.jpg",
+      "source_license": "CC0",
+      "source_coordinate_type": "camera",
+      "camera_coordinate": {
+        "latitude": 48.861981,
+        "longitude": 2.288639
+      },
+      "photo_sha256": "243a5492de554825c05fdbf7b94fb63a67242fa6c0496326947d838c02866d45",
+      "ocr_status": "ok: eng",
+      "ocr_text": "a\n\n4a\n\nbh\n\nae\n\nait.\n\niin\n\nie\n\nte\n\ni\n\nRa\n\ny\n\nae\n\ni,\n\neo\n\n<\n\nted\n\nrit\n\nsth\n\nficday\n\n‘he\n\nif\n\nout\n\nae.",
+      "visual_clues": [
+        {
+          "kind": "scene",
+          "label": "The Eiffel tower is lit up at night. There are many lights around the tower. The sky above the tower is gray."
+        },
+        {
+          "kind": "building",
+          "label": "The Eiffel tower"
+        }
+      ],
+      "model": {
+        "name": "nicolas-dufour/PLONK_OSV_5M",
+        "revision": "e23229f4dd91d52560e8827f5bb2c68257fa162f",
+        "weight_sha256": "0a734a105b29194484bdb386dd9f439b744f4f2acfcb16087a0a919adfa631cf",
+        "encoder": "geolocal/StreetCLIP",
+        "encoder_revision": "e3561ba2ad9bf14c9efd6b0092607b8497efbfea",
+        "encoder_weight_sha256": "cf6dc3802a8bf9301560b1aa0cd1fa983b4139f96a1befc43802e387401fe6c0",
+        "diff_plonk_version": "0.4",
+        "cfg": 0.0,
+        "sample_count": 32,
+        "steps": 80,
+        "seed": 628063717
+      },
+      "candidates": [
+        {
+          "rank": 1,
+          "latitude": 48.856014251708984,
+          "longitude": 2.308877944946289,
+          "distance_km": 1.622
+        },
+        {
+          "rank": 2,
+          "latitude": 47.18593978881836,
+          "longitude": 1.502876877784729,
+          "distance_km": 195.311
+        },
+        {
+          "rank": 3,
+          "latitude": 46.092193603515625,
+          "longitude": 3.3270583152770996,
+          "distance_km": 317.712
+        },
+        {
+          "rank": 4,
+          "latitude": 47.97346496582031,
+          "longitude": 2.178115129470825,
+          "distance_km": 99.135
+        },
+        {
+          "rank": 5,
+          "latitude": 49.18473815917969,
+          "longitude": 2.349146842956543,
+          "distance_km": 36.159
+        }
+      ]
+    },
+    {
+      "id": "singapore_night_street",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Late_night_street.jpg",
+      "source_license": "CC BY-SA 4.0",
+      "source_coordinate_type": "camera",
+      "camera_coordinate": {
+        "latitude": 1.314837,
+        "longitude": 103.891525
+      },
+      "photo_sha256": "2d6e15a133f49afe04755e4054ad05d1a58f216e111d58d7ce7e638b720fc435",
+      "ocr_status": "ok: eng",
+      "ocr_text": "iS\n\nA\n\nB\n\n|\n\n_E\n\naan)\n\nial\n\n“8\n\nCa\n\n|\n\nellis\n\n“|\n\niY\n\nSis\n\n=e\n\ni) |\n\niT\n\nSs\n\nfz\n\nwd\n\n—__ 4\n\ncoe\n\n‘\n\nt\n\n|\n\nae!\n\nAEs,\n\n————S.\n\nae\n\n4)\n\n—\n\n~",
+      "visual_clues": [
+        {
+          "kind": "scene",
+          "label": "This is an image of a street at night. The street is lined with buildings. The buildings are light brown and white. The building on the right has a sign on it. The sign is white and black. There is a motorcycle parked on the street in front of the building. The motorcycle is black and silver. There are cars parked in the street. The cars are dark colored."
+        },
+        {
+          "kind": "building",
+          "label": "The buildings"
+        },
+        {
+          "kind": "building",
+          "label": "The buildings"
+        },
+        {
+          "kind": "sign",
+          "label": "sign"
+        },
+        {
+          "kind": "sign_text",
+          "label": "LONGEST POWE"
+        },
+        {
+          "kind": "text",
+          "label": "LONEST"
+        },
+        {
+          "kind": "text",
+          "label": "SJY ESSIC"
+        }
+      ],
+      "model": {
+        "name": "nicolas-dufour/PLONK_OSV_5M",
+        "revision": "e23229f4dd91d52560e8827f5bb2c68257fa162f",
+        "weight_sha256": "0a734a105b29194484bdb386dd9f439b744f4f2acfcb16087a0a919adfa631cf",
+        "encoder": "geolocal/StreetCLIP",
+        "encoder_revision": "e3561ba2ad9bf14c9efd6b0092607b8497efbfea",
+        "encoder_weight_sha256": "cf6dc3802a8bf9301560b1aa0cd1fa983b4139f96a1befc43802e387401fe6c0",
+        "diff_plonk_version": "0.4",
+        "cfg": 0.0,
+        "sample_count": 32,
+        "steps": 80,
+        "seed": 782450420
+      },
+      "candidates": [
+        {
+          "rank": 1,
+          "latitude": 1.3152236938476562,
+          "longitude": 103.835693359375,
+          "distance_km": 6.207
+        },
+        {
+          "rank": 2,
+          "latitude": 24.79438591003418,
+          "longitude": 121.20821380615234,
+          "distance_km": 3205.602
+        },
+        {
+          "rank": 3,
+          "latitude": 23.768198013305664,
+          "longitude": 120.37413787841797,
+          "distance_km": 3063.635
+        },
+        {
+          "rank": 4,
+          "latitude": 23.97478675842285,
+          "longitude": 120.55093383789062,
+          "distance_km": 3092.804
+        },
+        {
+          "rank": 5,
+          "latitude": 24.230411529541016,
+          "longitude": 120.88692474365234,
+          "distance_km": 3136.206
+        }
+      ]
+    },
+    {
+      "id": "dublin_interior",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Building_Interior_-_geograph.org.uk_-_7082525.jpg",
+      "source_license": "CC BY-SA 2.0",
+      "source_coordinate_type": "camera",
+      "camera_coordinate": {
+        "latitude": 53.348418,
+        "longitude": -6.252856
+      },
+      "photo_sha256": "2bf254faff122f6fd3f83044df395330a002003a2ffc5ae65203a04ec0e547ea",
+      "ocr_status": "ok: eng",
+      "ocr_text": "ae\n\n|\n\nTl\n\nle\n\nwe\n\n|\n\nTse\n\n=\n\n=\n\n=\n\nvii",
+      "visual_clues": [
+        {
+          "kind": "scene",
+          "label": "This photo is taken inside of a building. A black railing is sitting in front of a door. Two brown benches are sitting on either side of the railing. The walls of the building are painted brown. The floor of the room is made of hardwood. A light is hanging from the ceiling above the door."
+        },
+        {
+          "kind": "text",
+          "label": "١٠٠"
+        }
+      ],
+      "model": {
+        "name": "nicolas-dufour/PLONK_OSV_5M",
+        "revision": "e23229f4dd91d52560e8827f5bb2c68257fa162f",
+        "weight_sha256": "0a734a105b29194484bdb386dd9f439b744f4f2acfcb16087a0a919adfa631cf",
+        "encoder": "geolocal/StreetCLIP",
+        "encoder_revision": "e3561ba2ad9bf14c9efd6b0092607b8497efbfea",
+        "encoder_weight_sha256": "cf6dc3802a8bf9301560b1aa0cd1fa983b4139f96a1befc43802e387401fe6c0",
+        "diff_plonk_version": "0.4",
+        "cfg": 0.0,
+        "sample_count": 32,
+        "steps": 80,
+        "seed": 757562957
+      },
+      "candidates": [
+        {
+          "rank": 1,
+          "latitude": 51.222816467285156,
+          "longitude": 4.618099212646484,
+          "distance_km": 775.402
+        },
+        {
+          "rank": 2,
+          "latitude": 51.860130310058594,
+          "longitude": 0.8540841341018677,
+          "distance_km": 507.404
+        },
+        {
+          "rank": 3,
+          "latitude": 53.15497970581055,
+          "longitude": -1.4483122825622559,
+          "distance_km": 320.299
+        },
+        {
+          "rank": 4,
+          "latitude": 50.88973617553711,
+          "longitude": 4.976512908935547,
+          "distance_km": 812.933
+        },
+        {
+          "rank": 5,
+          "latitude": 49.9315071105957,
+          "longitude": 14.351297378540039,
+          "distance_km": 1465.986
+        }
+      ]
+    }
+  ]
+}

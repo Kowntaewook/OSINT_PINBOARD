@@ -36,7 +36,9 @@ def named_visual_phrase(kind: str, label: str) -> str | None:
         return None
     capitals = [word for word in words if word[0].isupper() and word.casefold() not in {"a", "an", "the"}]
     significant = [word for word in capitals if word.casefold() not in GENERIC_PLACE_WORDS]
-    if not significant or len(capitals) < (1 if kind == "landmark" else 2):
+    named_building = kind == "building" and len(capitals) == 1 and any(
+        word.casefold() in GENERIC_PLACE_WORDS for word in words)
+    if not significant or (kind == "building" and len(capitals) < 2 and not named_building):
         return None
     return label
 

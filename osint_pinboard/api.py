@@ -116,6 +116,10 @@ class ReviewIn(BaseModel):
     status: str
 
 
+class PlacePhraseSelection(BaseModel):
+    phrases: list[str] = Field(min_length=1, max_length=5)
+
+
 class LinkIn(BaseModel):
     source_id: str
     target_id: str
@@ -355,9 +359,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def review_visual_clue(clue_id: str, body: ReviewIn):
         return board.store.set_visual_clue_review(clue_id, body.status)
 
+    @app.get("/api/photos/{photo_id}/clues/phrases", dependencies=protected)
+    def photo_search_phrases(photo_id: str):
+        return board.photo_search_phrases(photo_id)
+
     @app.post("/api/photos/{photo_id}/clues/search", dependencies=protected)
-    def search_photo_clues(photo_id: str):
-        return board.search_photo_clues(photo_id)
+    def search_photo_clues(photo_id: str, body: PlacePhraseSelection | None = None):
+        return board.search_photo_clues(photo_id, body.phrases if body else None)
 
     @app.post("/api/photos/{photo_id}/locations", dependencies=protected, status_code=201)
     def add_location(photo_id: str, body: LocationIn):

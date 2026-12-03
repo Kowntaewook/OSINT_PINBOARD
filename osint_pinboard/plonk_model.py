@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+from importlib.metadata import version
 from pathlib import Path
 
 from .clues import distance_km
@@ -14,8 +15,10 @@ MODEL_REVISION = "e23229f4dd91d52560e8827f5bb2c68257fa162f"
 ENCODER = "geolocal/StreetCLIP"
 ENCODER_REVISION = "e3561ba2ad9bf14c9efd6b0092607b8497efbfea"
 SEED = 20261203
+DIFF_PLONK_VERSION = "0.4"
 SAMPLES_PER_IMAGE = 32
 STEPS = 80
+CFG = 0.0
 RADIUS_KM = 25
 
 
@@ -33,6 +36,7 @@ def validate_result(result: dict, expected_seed: int) -> None:
     if len(result["samples"]) != SAMPLES_PER_IMAGE or result.get("sample_count") != SAMPLES_PER_IMAGE:
         raise RuntimeError("PLONK returned invalid sample count")
     if (result.get("seed") != expected_seed or result.get("steps") != STEPS or
+            result.get("cfg") != CFG or result.get("diff_plonk_version") != DIFF_PLONK_VERSION or
             result.get("model") != MODEL or result.get("model_revision") != MODEL_REVISION or
             result.get("encoder") != ENCODER or result.get("encoder_revision") != ENCODER_REVISION or
             not isinstance(result.get("ranking_rule"), str)):
@@ -95,6 +99,8 @@ def rank_samples(samples: list[list[float]], limit: int = 5) -> list[dict]:
 
 def load_pinned_plonk():
     """Use exact cached snapshots; never load a moving main branch."""
+    if version("diff-plonk") != DIFF_PLONK_VERSION:
+        raise RuntimeError(f"PLONK requires diff-plonk=={DIFF_PLONK_VERSION}")
     import torch
     from huggingface_hub import snapshot_download
     import plonk.pipe as plonk_pipe
@@ -124,11 +130,12 @@ def predict_pinned(path: Path, seed: int) -> dict:
     model = load_pinned_plonk()
     with Image.open(path) as image:
         samples = model(ImageOps.exif_transpose(image).convert("RGB"), batch_size=SAMPLES_PER_IMAGE,
-                        num_steps=STEPS, generator=torch.Generator().manual_seed(seed))
+                        num_steps=STEPS, cfg=CFG, generator=torch.Generator().manual_seed(seed))
     raw = samples.tolist()
     clean = [point if len(point) == 2 and all(math.isfinite(value) for value in point)
              else None for point in raw]
     return {"candidates": rank_samples(raw), "samples": clean, "seed": seed,
+            "cfg": CFG, "diff_plonk_version": DIFF_PLONK_VERSION,
             "model": MODEL, "model_revision": MODEL_REVISION,
             "model_weight_sha256": sha256_file(Path(model.model_path) / "model.safetensors"),
             "encoder": ENCODER, "encoder_revision": ENCODER_REVISION,

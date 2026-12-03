@@ -2,13 +2,13 @@
 
 사진과 공개 출처의 단서를 한 사건에 모으는 로컬 OSINT 조사 도구입니다. **웹 작업 공간, CLI, REST API**를 제공합니다.
 
-사진을 넣으면 EXIF GPS와 촬영 정보를 읽고, Tesseract가 설치되어 있으면 간판·표지 등의 글자를 OCR로 추출합니다. 선택적으로 [GeoCLIP](https://github.com/VicenteVivan/geo-clip)을 설치하면 사진만으로 위치 후보를 생성할 수 있습니다. [Florence-2](https://huggingface.co/florence-community/Florence-2-base-ft)를 설치하면 사진 속 글자, 표지, 건물 외형을 영역 좌표와 함께 자동 추출할 수 있습니다. `photo clues`를 실행하면 OCR 문구나 모델이 제안한 건물·랜드마크 이름을 Wikipedia의 좌표 있는 문서와 대조합니다. 결과는 출처와 근거, 검토 상태와 함께 저장됩니다. GPS·모델·문서 좌표 중 어느 것도 실제 촬영지를 보장하지는 않습니다.
+사진을 넣으면 EXIF GPS와 촬영 정보를 읽고, Tesseract가 설치되어 있으면 간판·표지 등의 글자를 OCR로 추출합니다. 선택적으로 [GeoCLIP](https://github.com/VicenteVivan/geo-clip)을 설치하면 사진만으로 위치 후보를 생성할 수 있습니다. [Florence-2](https://huggingface.co/florence-community/Florence-2-base-ft)를 설치하면 사진 속 글자, 표지, 건물 외형을 영역 좌표와 함께 자동 추출할 수 있습니다. 사진 화면의 **Search place names**에서는 보낼 문구를 먼저 검토·선택한 뒤 Wikipedia의 좌표 있는 문서와 대조합니다. CLI의 `photo clues`도 같은 대조 기능을 실행합니다. 결과는 출처와 근거, 검토 상태와 함께 저장됩니다. GPS·모델·문서 좌표 중 어느 것도 실제 촬영지를 보장하지는 않습니다.
 
 실제 모델 검증에서 새 자연·야간·실내 사진 6장의 GeoCLIP 1순위 후보는 모두 촬영 좌표에서 25 km 이상 떨어졌습니다. 앞선 건물 중심 10장 결과만으로 일반적인 위치 정확도를 기대하지 마세요. 표본과 한계는 [모델 검증 기록](docs/model-validation.md)에 있습니다.
 
 별도로 사전 고정한 공개 거리 사진 120장에서는 GeoCLIP 1순위가 25 km 이내인 경우가 **0/120장**이었습니다. 상위 5개도 각 60장 분할에서 2장씩만 25 km 이내였습니다. [평가 규약](docs/street-benchmark-protocol.md)과 [최종 결과](docs/street-final-report.md)를 확인하세요. 모델 좌표는 조사할 후보이며 촬영지 확정이 아닙니다.
 
-앱과 동일한 사진 해시 기반 난수 시드로 고정한 새 공개 거리 사진 60장에서는 선택형 PLONK 연구 모델이 25 km 이내 1순위 **11/60장**, 상위 5개 중 **21/60장**이었습니다. 같은 사진의 GeoCLIP은 각각 **1/60장**, **3/60장**이었습니다. 그래도 사전 제품 기준인 70%/85%에는 크게 못 미칩니다. [모델 개선 평가](docs/street-model-improvement-report.md)에 고정된 표본, 원시 결과와 한계를 기록했습니다. 후보는 항상 사람의 검토가 필요합니다.
+앱과 동일한 사진 해시 기반 난수 시드로 고정한 새 공개 거리 사진 60장에서는 선택형 PLONK 연구 모델이 25 km 이내 1순위 **11/60장**, 상위 5개 중 **21/60장**이었습니다. 같은 사진의 GeoCLIP은 각각 **1/60장**, **3/60장**이었습니다. 그래도 사전 제품 기준인 70%/85%에는 크게 못 미칩니다. [모델 개선 평가](docs/street-model-improvement-report.md), [샘플링 재시험](docs/plonk-sampling-development-report.md), [공개 사진 실사용 흐름 점검](docs/public-photo-workflow-report.md)에 결과와 한계를 기록했습니다. 후보는 항상 사람의 검토가 필요합니다.
 
 ## 설치
 

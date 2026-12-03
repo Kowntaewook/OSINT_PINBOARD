@@ -258,6 +258,7 @@ class Pinboard:
                         "sample_index": point["sample_index"],
                         "raw_samples": result["samples"],
                         "sample_count": result["sample_count"], "steps": result["steps"],
+                        "cfg": result["cfg"], "diff_plonk_version": result["diff_plonk_version"],
                         "ranking_rule": result["ranking_rule"],
                         "note": "Unverified model lead; sample density is not a location probability. StreetCLIP weights: CC BY-NC 4.0.",
                     }))
@@ -328,11 +329,10 @@ class Pinboard:
         return {"photo_id": photo_id, "status": status, "model": result.get("model"),
                 "visual_clues": clues}
 
-    def search_photo_clues(self, photo_id: str) -> dict[str, Any]:
+    def photo_search_phrases(self, photo_id: str) -> list[dict[str, Any]]:
         photo = self.store.get_photo(photo_id)
         if not photo:
             raise KeyError("Photo not found")
-        started = now()
         case_snapshot = self.store.snapshot(photo["case_id"])
         visual_clues = [clue for clue in case_snapshot["visual_clues"]
                         if clue["photo_id"] == photo_id and clue["review_status"] != "rejected"]
@@ -348,26 +348,50 @@ class Pinboard:
                 visual_ocr.extend((phrase, "visual_ocr", clue["id"])
                                   for phrase in ocr_phrases(clue["label"]))
         groups = (photo_ocr, visual_names, visual_ocr)
-        seen_phrases: set[str] = set()
-        selected: list[tuple[str, str, str | None]] = []
-
-        def include(item: tuple[str, str, str | None]) -> bool:
-            key = item[0].casefold()
-            if key in seen_phrases:
-                return False
-            seen_phrases.add(key)
-            selected.append(item)
-            return True
-
+        seen: set[str] = set()
+        candidates = []
         for group in groups:
-            for item in group:
-                if include(item):
-                    break
-        for group in groups:
-            for item in group:
-                if len(selected) == 5:
-                    break
-                include(item)
+            for phrase, source, clue_id in group:
+                key = phrase.casefold()
+                if key not in seen:
+                    seen.add(key)
+                    candidates.append({"phrase": phrase, "source": source, "visual_clue_id": clue_id})
+        return candidates[:30]
+
+    def search_photo_clues(self, photo_id: str,
+                           requested_phrases: list[str] | None = None) -> dict[str, Any]:
+        photo = self.store.get_photo(photo_id)
+        if not photo:
+            raise KeyError("Photo not found")
+        started = now()
+        case_snapshot = self.store.snapshot(photo["case_id"])
+        candidates = self.photo_search_phrases(photo_id)
+        if requested_phrases is not None:
+            if not 1 <= len(requested_phrases) <= 5 or len({p.casefold() for p in requested_phrases}) != len(requested_phrases):
+                raise ValueError("Select one to five distinct extracted phrases")
+            available = {item["phrase"]: item for item in candidates}
+            if any(phrase not in available for phrase in requested_phrases):
+                raise ValueError("Selected phrase is no longer present in this photo")
+            selected = [(phrase, available[phrase]["source"], available[phrase]["visual_clue_id"])
+                        for phrase in requested_phrases]
+        else:
+            groups = tuple([item for item in candidates if item["source"] == source]
+                           for source in ("photo_ocr", "visual_name", "visual_ocr"))
+            selected = []
+            seen_phrases: set[str] = set()
+
+            def include(item: dict[str, Any]) -> None:
+                key = item["phrase"].casefold()
+                if key not in seen_phrases and len(selected) < 5:
+                    seen_phrases.add(key)
+                    selected.append((item["phrase"], item["source"], item["visual_clue_id"]))
+
+            for group in groups:
+                if group:
+                    include(group[0])
+            for group in groups:
+                for item in group:
+                    include(item)
         phrases = [phrase for phrase, _, _ in selected]
         previous = [place for place in case_snapshot["locations"]
                     if place["photo_id"] == photo_id]

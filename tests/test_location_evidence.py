@@ -51,3 +51,32 @@ def test_comparison_returns_empty_photo_and_uses_latest_check_only():
     assert empty["candidates"] == []
     assert photo["latest_solar_check_id"] == "new"
     assert photo["candidates"][0]["solar_result"] is None
+
+
+def test_latest_model_batch_supersedes_old_candidates_without_erasing_audit():
+    snapshot = {"photos": [{"id": "p", "entity_id": "entity"}], "locations": [
+        {"id": "old", "photo_id": "p", "method": "geoclip", "latitude": 1, "longitude": 1,
+         "score": .9, "evidence": {"prediction_batch_id": "old"}},
+        {"id": "new", "photo_id": "p", "method": "geoclip", "latitude": 50, "longitude": 50,
+         "score": .1, "evidence": {"prediction_batch_id": "new"}},
+        {"id": "clue", "photo_id": "p", "method": "manual", "latitude": 1, "longitude": 1,
+         "score": None, "evidence": {}},
+    ], "runs": [{"id": "run", "subject_id": "entity", "provider": "geoclip", "status": "ok",
+                 "message": "1 candidates; batch=new", "started_at": "2026-01-01", "finished_at": "2026-01-01"}]}
+    result = compare_photo_locations(snapshot)[0]
+    rows = {row["location_id"]: row for row in result["candidates"]}
+    assert result["latest_model_run_id"] == "run"
+    assert rows["old"]["source_types"] == []
+    assert "Superseded model run; retained for audit" in rows["old"]["source_concerns"]
+    assert rows["clue"]["model_distance_km"] > 1000
+
+
+def test_empty_latest_model_run_abstains_despite_historic_candidates():
+    snapshot = {"photos": [{"id": "p", "entity_id": "entity"}], "locations": [
+        {"id": "old", "photo_id": "p", "method": "geoclip", "latitude": 1, "longitude": 1,
+         "score": .9, "evidence": {"prediction_batch_id": "old"}}],
+        "runs": [{"id": "run", "subject_id": "entity", "provider": "geoclip", "status": "empty",
+                  "message": "0 candidates; batch=new", "started_at": "2026-01-01", "finished_at": "2026-01-01"}]}
+    result = compare_photo_locations(snapshot)[0]
+    assert result["latest_model_status"] == "empty"
+    assert result["candidates"][0]["source_types"] == []

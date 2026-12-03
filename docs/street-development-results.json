@@ -1,0 +1,3582 @@
+{
+  "protocol": "Camera location vs. GeoCLIP top five unique coordinates; pinned JPEG dimensions and SHA-256; EXIF stripped",
+  "split": "development",
+  "model": "GeoCLIP",
+  "versions": {
+    "geoclip": "1.3.0",
+    "torch": "2.7.0",
+    "Pillow": "13.0.0"
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "summary": {
+    "total": 60,
+    "ok": 60,
+    "empty": 0,
+    "error": 0,
+    "top1_median_km": 667.9,
+    "top1_p90_nearest_rank_km": 7931.497,
+    "top1_over_1000_km": 24,
+    "top1_over_1000_km_rate_all": 0.4,
+    "top1_hits": {
+      "1_km": 0,
+      "25_km": 0,
+      "200_km": 11
+    },
+    "top1_hit_rate_all": {
+      "1_km": 0.0,
+      "25_km": 0.0,
+      "200_km": 0.1833
+    },
+    "top5_median_km": 413.345,
+    "top5_p90_nearest_rank_km": 5132.327,
+    "top5_over_1000_km": 14,
+    "top5_over_1000_km_rate_all": 0.2333,
+    "top5_hits": {
+      "1_km": 0,
+      "25_km": 2,
+      "200_km": 23
+    },
+    "top5_hit_rate_all": {
+      "1_km": 0.0,
+      "25_km": 0.0333,
+      "200_km": 0.3833
+    },
+    "return_rate_all": 1.0,
+    "by_environment": {
+      "street": {
+        "total": 60,
+        "ok": 60,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 667.9,
+        "top1_p90_nearest_rank_km": 7931.497,
+        "top1_over_1000_km": 24,
+        "top1_over_1000_km_rate_all": 0.4,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 11
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.1833
+        },
+        "top5_median_km": 413.345,
+        "top5_p90_nearest_rank_km": 5132.327,
+        "top5_over_1000_km": 14,
+        "top5_over_1000_km_rate_all": 0.2333,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 2,
+          "200_km": 23
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0333,
+          "200_km": 0.3833
+        },
+        "return_rate_all": 1.0
+      }
+    },
+    "by_country": {
+      "AX": {
+        "total": 1,
+        "ok": 1,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 498.472,
+        "top1_p90_nearest_rank_km": 498.472,
+        "top1_over_1000_km": 0,
+        "top1_over_1000_km_rate_all": 0.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "top5_median_km": 113.729,
+        "top5_p90_nearest_rank_km": 113.729,
+        "top5_over_1000_km": 0,
+        "top5_over_1000_km_rate_all": 0.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 1.0
+        },
+        "return_rate_all": 1.0
+      },
+      "BG": {
+        "total": 1,
+        "ok": 1,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 99.384,
+        "top1_p90_nearest_rank_km": 99.384,
+        "top1_over_1000_km": 0,
+        "top1_over_1000_km_rate_all": 0.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 1.0
+        },
+        "top5_median_km": 99.384,
+        "top5_p90_nearest_rank_km": 99.384,
+        "top5_over_1000_km": 0,
+        "top5_over_1000_km_rate_all": 0.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 1.0
+        },
+        "return_rate_all": 1.0
+      },
+      "BY": {
+        "total": 1,
+        "ok": 1,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 2408.644,
+        "top1_p90_nearest_rank_km": 2408.644,
+        "top1_over_1000_km": 1,
+        "top1_over_1000_km_rate_all": 1.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "top5_median_km": 443.674,
+        "top5_p90_nearest_rank_km": 443.674,
+        "top5_over_1000_km": 0,
+        "top5_over_1000_km_rate_all": 0.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "return_rate_all": 1.0
+      },
+      "DZ": {
+        "total": 5,
+        "ok": 5,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 1408.719,
+        "top1_p90_nearest_rank_km": 11359.381,
+        "top1_over_1000_km": 3,
+        "top1_over_1000_km_rate_all": 0.6,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.2
+        },
+        "top5_median_km": 969.426,
+        "top5_p90_nearest_rank_km": 7342.417,
+        "top5_over_1000_km": 2,
+        "top5_over_1000_km_rate_all": 0.4,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.2
+        },
+        "return_rate_all": 1.0
+      },
+      "ES": {
+        "total": 4,
+        "ok": 4,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 354.808,
+        "top1_p90_nearest_rank_km": 1126.201,
+        "top1_over_1000_km": 1,
+        "top1_over_1000_km_rate_all": 0.25,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.25
+        },
+        "top5_median_km": 83.758,
+        "top5_p90_nearest_rank_km": 157.603,
+        "top5_over_1000_km": 0,
+        "top5_over_1000_km_rate_all": 0.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 1,
+          "200_km": 4
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.25,
+          "200_km": 1.0
+        },
+        "return_rate_all": 1.0
+      },
+      "FI": {
+        "total": 3,
+        "ok": 3,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 503.503,
+        "top1_p90_nearest_rank_km": 670.395,
+        "top1_over_1000_km": 0,
+        "top1_over_1000_km_rate_all": 0.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "top5_median_km": 196.401,
+        "top5_p90_nearest_rank_km": 297.145,
+        "top5_over_1000_km": 0,
+        "top5_over_1000_km_rate_all": 0.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 2
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.6667
+        },
+        "return_rate_all": 1.0
+      },
+      "FO": {
+        "total": 1,
+        "ok": 1,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 603.283,
+        "top1_p90_nearest_rank_km": 603.283,
+        "top1_over_1000_km": 0,
+        "top1_over_1000_km_rate_all": 0.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "top5_median_km": 601.652,
+        "top5_p90_nearest_rank_km": 601.652,
+        "top5_over_1000_km": 0,
+        "top5_over_1000_km_rate_all": 0.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "return_rate_all": 1.0
+      },
+      "FR": {
+        "total": 4,
+        "ok": 4,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 509.833,
+        "top1_p90_nearest_rank_km": 1112.242,
+        "top1_over_1000_km": 1,
+        "top1_over_1000_km_rate_all": 0.25,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.25
+        },
+        "top5_median_km": 353.596,
+        "top5_p90_nearest_rank_km": 573.746,
+        "top5_over_1000_km": 0,
+        "top5_over_1000_km_rate_all": 0.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.25
+        },
+        "return_rate_all": 1.0
+      },
+      "GB": {
+        "total": 2,
+        "ok": 2,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 9637.181,
+        "top1_p90_nearest_rank_km": 19133.01,
+        "top1_over_1000_km": 1,
+        "top1_over_1000_km_rate_all": 0.5,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.5
+        },
+        "top5_median_km": 3745.398,
+        "top5_p90_nearest_rank_km": 7448.178,
+        "top5_over_1000_km": 1,
+        "top5_over_1000_km_rate_all": 0.5,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.5
+        },
+        "return_rate_all": 1.0
+      },
+      "HR": {
+        "total": 1,
+        "ok": 1,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 756.849,
+        "top1_p90_nearest_rank_km": 756.849,
+        "top1_over_1000_km": 0,
+        "top1_over_1000_km_rate_all": 0.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "top5_median_km": 23.209,
+        "top5_p90_nearest_rank_km": 23.209,
+        "top5_over_1000_km": 0,
+        "top5_over_1000_km_rate_all": 0.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 1,
+          "200_km": 1
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 1.0,
+          "200_km": 1.0
+        },
+        "return_rate_all": 1.0
+      },
+      "IE": {
+        "total": 2,
+        "ok": 2,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 145.551,
+        "top1_p90_nearest_rank_km": 158.341,
+        "top1_over_1000_km": 0,
+        "top1_over_1000_km_rate_all": 0.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 2
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 1.0
+        },
+        "top5_median_km": 111.738,
+        "top5_p90_nearest_rank_km": 125.783,
+        "top5_over_1000_km": 0,
+        "top5_over_1000_km_rate_all": 0.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 2
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 1.0
+        },
+        "return_rate_all": 1.0
+      },
+      "IS": {
+        "total": 2,
+        "ok": 2,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 234.864,
+        "top1_p90_nearest_rank_km": 405.067,
+        "top1_over_1000_km": 0,
+        "top1_over_1000_km_rate_all": 0.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.5
+        },
+        "top5_median_km": 39.141,
+        "top5_p90_nearest_rank_km": 44.883,
+        "top5_over_1000_km": 0,
+        "top5_over_1000_km_rate_all": 0.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 2
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 1.0
+        },
+        "return_rate_all": 1.0
+      },
+      "IT": {
+        "total": 2,
+        "ok": 2,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 1510.299,
+        "top1_p90_nearest_rank_km": 1934.86,
+        "top1_over_1000_km": 2,
+        "top1_over_1000_km_rate_all": 1.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "top5_median_km": 1230.294,
+        "top5_p90_nearest_rank_km": 1934.86,
+        "top5_over_1000_km": 1,
+        "top5_over_1000_km_rate_all": 0.5,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "return_rate_all": 1.0
+      },
+      "NO": {
+        "total": 6,
+        "ok": 6,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 883.198,
+        "top1_p90_nearest_rank_km": 6593.863,
+        "top1_over_1000_km": 3,
+        "top1_over_1000_km_rate_all": 0.5,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.1667
+        },
+        "top5_median_km": 163.915,
+        "top5_p90_nearest_rank_km": 6593.863,
+        "top5_over_1000_km": 1,
+        "top5_over_1000_km_rate_all": 0.1667,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 4
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.6667
+        },
+        "return_rate_all": 1.0
+      },
+      "PL": {
+        "total": 1,
+        "ok": 1,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 643.145,
+        "top1_p90_nearest_rank_km": 643.145,
+        "top1_over_1000_km": 0,
+        "top1_over_1000_km_rate_all": 0.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "top5_median_km": 230.383,
+        "top5_p90_nearest_rank_km": 230.383,
+        "top5_over_1000_km": 0,
+        "top5_over_1000_km_rate_all": 0.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "return_rate_all": 1.0
+      },
+      "PT": {
+        "total": 1,
+        "ok": 1,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 9263.945,
+        "top1_p90_nearest_rank_km": 9263.945,
+        "top1_over_1000_km": 1,
+        "top1_over_1000_km_rate_all": 1.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "top5_median_km": 9131.026,
+        "top5_p90_nearest_rank_km": 9131.026,
+        "top5_over_1000_km": 1,
+        "top5_over_1000_km_rate_all": 1.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "return_rate_all": 1.0
+      },
+      "RO": {
+        "total": 1,
+        "ok": 1,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 720.034,
+        "top1_p90_nearest_rank_km": 720.034,
+        "top1_over_1000_km": 0,
+        "top1_over_1000_km_rate_all": 0.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "top5_median_km": 684.6,
+        "top5_p90_nearest_rank_km": 684.6,
+        "top5_over_1000_km": 0,
+        "top5_over_1000_km_rate_all": 0.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "return_rate_all": 1.0
+      },
+      "RU": {
+        "total": 11,
+        "ok": 11,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 1271.646,
+        "top1_p90_nearest_rank_km": 7931.497,
+        "top1_over_1000_km": 6,
+        "top1_over_1000_km_rate_all": 0.5455,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0909
+        },
+        "top5_median_km": 666.144,
+        "top5_p90_nearest_rank_km": 5132.327,
+        "top5_over_1000_km": 4,
+        "top5_over_1000_km_rate_all": 0.3636,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0909
+        },
+        "return_rate_all": 1.0
+      },
+      "SE": {
+        "total": 3,
+        "ok": 3,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 372.831,
+        "top1_p90_nearest_rank_km": 1416.488,
+        "top1_over_1000_km": 1,
+        "top1_over_1000_km_rate_all": 0.3333,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.3333
+        },
+        "top5_median_km": 237.788,
+        "top5_p90_nearest_rank_km": 1416.488,
+        "top5_over_1000_km": 1,
+        "top5_over_1000_km_rate_all": 0.3333,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.3333
+        },
+        "return_rate_all": 1.0
+      },
+      "TN": {
+        "total": 1,
+        "ok": 1,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 1980.669,
+        "top1_p90_nearest_rank_km": 1980.669,
+        "top1_over_1000_km": 1,
+        "top1_over_1000_km_rate_all": 1.0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "top5_median_km": 1980.669,
+        "top5_p90_nearest_rank_km": 1980.669,
+        "top5_over_1000_km": 1,
+        "top5_over_1000_km_rate_all": 1.0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "return_rate_all": 1.0
+      },
+      "TR": {
+        "total": 7,
+        "ok": 7,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 792.71,
+        "top1_p90_nearest_rank_km": 10922.586,
+        "top1_over_1000_km": 3,
+        "top1_over_1000_km_rate_all": 0.4286,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top1_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.0
+        },
+        "top5_median_km": 561.575,
+        "top5_p90_nearest_rank_km": 8624.251,
+        "top5_over_1000_km": 2,
+        "top5_over_1000_km_rate_all": 0.2857,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 1
+        },
+        "top5_hit_rate_all": {
+          "1_km": 0.0,
+          "25_km": 0.0,
+          "200_km": 0.1429
+        },
+        "return_rate_all": 1.0
+      }
+    }
+  },
+  "samples": [
+    {
+      "id": "00750",
+      "scene": "street",
+      "environment": "street",
+      "country": "PL",
+      "camera_location": [
+        50.708475,
+        20.561708
+      ],
+      "candidates": [
+        {
+          "latitude": 45.52174377441406,
+          "longitude": 16.72119140625,
+          "score": 0.04046168178319931,
+          "distance_km": 643.1452718752846
+        },
+        {
+          "latitude": 45.303749084472656,
+          "longitude": 16.8255615234375,
+          "score": 0.018934335559606552,
+          "distance_km": 661.9266013430627
+        },
+        {
+          "latitude": 45.87173843383789,
+          "longitude": 18.45509910583496,
+          "score": 0.01770177111029625,
+          "distance_km": 559.8854971351578
+        },
+        {
+          "latitude": 48.757659912109375,
+          "longitude": 21.641693115234375,
+          "score": 0.017050469294190407,
+          "distance_km": 230.38284688836805
+        },
+        {
+          "latitude": 46.304962158203125,
+          "longitude": 19.91323471069336,
+          "score": 0.010093805380165577,
+          "distance_km": 491.96775726547656
+        }
+      ],
+      "status": "ok",
+      "top1_km": 643.1452718752846,
+      "top5_km": 230.38284688836805,
+      "seconds": 6.7
+    },
+    {
+      "id": "00212",
+      "scene": "street",
+      "environment": "street",
+      "country": "GB",
+      "camera_location": [
+        52.427237,
+        -3.792601
+      ],
+      "candidates": [
+        {
+          "latitude": -45.565940856933594,
+          "longitude": 170.11959838867188,
+          "score": 0.013739329762756824,
+          "distance_km": 19133.00965491386
+        },
+        {
+          "latitude": -44.86225509643555,
+          "longitude": 169.19717407226562,
+          "score": 0.013381030410528183,
+          "distance_km": 19029.798168353977
+        },
+        {
+          "latitude": -39.19727325439453,
+          "longitude": 175.57696533203125,
+          "score": 0.009546170942485332,
+          "distance_km": 18543.185836319855
+        },
+        {
+          "latitude": -43.82783889770508,
+          "longitude": 170.81045532226562,
+          "score": 0.008338205516338348,
+          "distance_km": 18979.08905399784
+        },
+        {
+          "latitude": 46.854331970214844,
+          "longitude": -120.47933197021484,
+          "score": 0.008032458834350109,
+          "distance_km": 7448.177897150054
+        }
+      ],
+      "status": "ok",
+      "top1_km": 19133.00965491386,
+      "top5_km": 7448.177897150054,
+      "seconds": 2.2
+    },
+    {
+      "id": "00043",
+      "scene": "street",
+      "environment": "street",
+      "country": "SE",
+      "camera_location": [
+        59.371172,
+        18.413817
+      ],
+      "candidates": [
+        {
+          "latitude": 57.75116729736328,
+          "longitude": 12.782249450683594,
+          "score": 0.030257875099778175,
+          "distance_km": 372.8305216895022
+        },
+        {
+          "latitude": 56.44548416137695,
+          "longitude": 13.129091262817383,
+          "score": 0.02196129970252514,
+          "distance_km": 450.63081078092193
+        },
+        {
+          "latitude": 58.82231903076172,
+          "longitude": 12.56870174407959,
+          "score": 0.018048444762825966,
+          "distance_km": 339.22289393314696
+        },
+        {
+          "latitude": 57.2331657409668,
+          "longitude": 18.328500747680664,
+          "score": 0.01358670275658369,
+          "distance_km": 237.7876478859311
+        },
+        {
+          "latitude": 59.1659049987793,
+          "longitude": 11.08141040802002,
+          "score": 0.012736945413053036,
+          "distance_km": 417.0568184741837
+        }
+      ],
+      "status": "ok",
+      "top1_km": 372.8305216895022,
+      "top5_km": 237.7876478859311,
+      "seconds": 2.2
+    },
+    {
+      "id": "00132",
+      "scene": "street",
+      "environment": "street",
+      "country": "NO",
+      "camera_location": [
+        69.243751,
+        15.970489
+      ],
+      "candidates": [
+        {
+          "latitude": 60.726566314697266,
+          "longitude": 6.488595962524414,
+          "score": 0.03987736254930496,
+          "distance_km": 1043.9918583392214
+        },
+        {
+          "latitude": 61.65578842163086,
+          "longitude": 10.175398826599121,
+          "score": 0.03844936564564705,
+          "distance_km": 884.26333563232
+        },
+        {
+          "latitude": 60.5860595703125,
+          "longitude": 6.636085033416748,
+          "score": 0.024666614830493927,
+          "distance_km": 1055.7705360012912
+        },
+        {
+          "latitude": 61.5968017578125,
+          "longitude": 7.234324932098389,
+          "score": 0.02453167550265789,
+          "distance_km": 939.311580357395
+        },
+        {
+          "latitude": 60.7888298034668,
+          "longitude": 6.551628112792969,
+          "score": 0.023169221356511116,
+          "distance_km": 1036.3016044440806
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1043.9918583392214,
+      "top5_km": 884.26333563232,
+      "seconds": 2.3
+    },
+    {
+      "id": "00100",
+      "scene": "street",
+      "environment": "street",
+      "country": "ES",
+      "camera_location": [
+        39.441544,
+        -0.44907
+      ],
+      "candidates": [
+        {
+          "latitude": 38.862125396728516,
+          "longitude": -3.9802470207214355,
+          "score": 0.0225103497505188,
+          "distance_km": 311.2087957520077
+        },
+        {
+          "latitude": 39.37715148925781,
+          "longitude": -0.3559820055961609,
+          "score": 0.019854366779327393,
+          "distance_km": 10.734342948203118
+        },
+        {
+          "latitude": 39.35865783691406,
+          "longitude": -0.35568198561668396,
+          "score": 0.019584693014621735,
+          "distance_km": 12.220190122635401
+        },
+        {
+          "latitude": 39.33363342285156,
+          "longitude": -0.35911500453948975,
+          "score": 0.01566167362034321,
+          "distance_km": 14.273817117188917
+        },
+        {
+          "latitude": 38.15728759765625,
+          "longitude": -0.6396849751472473,
+          "score": 0.014780369587242603,
+          "distance_km": 143.7548844825433
+        }
+      ],
+      "status": "ok",
+      "top1_km": 311.2087957520077,
+      "top5_km": 10.734342948203118,
+      "seconds": 2.2
+    },
+    {
+      "id": "00346",
+      "scene": "street",
+      "environment": "street",
+      "country": "BY",
+      "camera_location": [
+        54.770011,
+        28.255829
+      ],
+      "candidates": [
+        {
+          "latitude": 52.52243423461914,
+          "longitude": -8.519124031066895,
+          "score": 0.021488985046744347,
+          "distance_km": 2408.6437215101746
+        },
+        {
+          "latitude": 58.357566833496094,
+          "longitude": 25.081958770751953,
+          "score": 0.019724084064364433,
+          "distance_km": 443.67385433074566
+        },
+        {
+          "latitude": 52.521148681640625,
+          "longitude": -8.522900581359863,
+          "score": 0.01762985810637474,
+          "distance_km": 2408.933249363415
+        },
+        {
+          "latitude": 53.22098922729492,
+          "longitude": -8.712843894958496,
+          "score": 0.013684081844985485,
+          "distance_km": 2394.4666387856287
+        },
+        {
+          "latitude": 53.45125961303711,
+          "longitude": -7.033996105194092,
+          "score": 0.012356643564999104,
+          "distance_km": 2280.6403884071915
+        }
+      ],
+      "status": "ok",
+      "top1_km": 2408.6437215101746,
+      "top5_km": 443.67385433074566,
+      "seconds": 2.3
+    },
+    {
+      "id": "00444",
+      "scene": "street",
+      "environment": "street",
+      "country": "RU",
+      "camera_location": [
+        45.041535,
+        37.325788
+      ],
+      "candidates": [
+        {
+          "latitude": 47.60187911987305,
+          "longitude": 21.152585983276367,
+          "score": 0.015101163648068905,
+          "distance_km": 1271.6462173395585
+        },
+        {
+          "latitude": 44.41122055053711,
+          "longitude": 28.73748779296875,
+          "score": 0.014735372737050056,
+          "distance_km": 681.7705041031167
+        },
+        {
+          "latitude": 41.73936080932617,
+          "longitude": 27.2061824798584,
+          "score": 0.012553521431982517,
+          "distance_km": 895.5253346528533
+        },
+        {
+          "latitude": 44.705265045166016,
+          "longitude": 28.881683349609375,
+          "score": 0.011639177799224854,
+          "distance_km": 666.1437629660185
+        },
+        {
+          "latitude": 43.29999923706055,
+          "longitude": 27.600000381469727,
+          "score": 0.010189135558903217,
+          "distance_km": 798.949925683774
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1271.6462173395585,
+      "top5_km": 666.1437629660185,
+      "seconds": 2.5
+    },
+    {
+      "id": "00776",
+      "scene": "street",
+      "environment": "street",
+      "country": "BG",
+      "camera_location": [
+        43.561044,
+        26.422897
+      ],
+      "candidates": [
+        {
+          "latitude": 43.29999923706055,
+          "longitude": 27.600000381469727,
+          "score": 0.023371245712041855,
+          "distance_km": 99.38420300857962
+        },
+        {
+          "latitude": 48.24873352050781,
+          "longitude": 21.440204620361328,
+          "score": 0.015374787151813507,
+          "distance_km": 648.0284609646261
+        },
+        {
+          "latitude": -22.438480377197266,
+          "longitude": 30.02511978149414,
+          "score": 0.014140353538095951,
+          "distance_km": 7348.037834948846
+        },
+        {
+          "latitude": 45.121665954589844,
+          "longitude": 33.52653884887695,
+          "score": 0.01365413423627615,
+          "distance_km": 590.7382615714444
+        },
+        {
+          "latitude": -24.787141799926758,
+          "longitude": 33.47223663330078,
+          "score": 0.013449178077280521,
+          "distance_km": 7634.023856639268
+        }
+      ],
+      "status": "ok",
+      "top1_km": 99.38420300857962,
+      "top5_km": 99.38420300857962,
+      "seconds": 2.2
+    },
+    {
+      "id": "00119",
+      "scene": "street",
+      "environment": "street",
+      "country": "RU",
+      "camera_location": [
+        50.054171,
+        40.426742
+      ],
+      "candidates": [
+        {
+          "latitude": 43.106346130371094,
+          "longitude": -75.3397216796875,
+          "score": 0.004383322782814503,
+          "distance_km": 7931.496986289559
+        },
+        {
+          "latitude": 44.13954544067383,
+          "longitude": -80.31729888916016,
+          "score": 0.004179625306278467,
+          "distance_km": 8077.340667519813
+        },
+        {
+          "latitude": 46.65250015258789,
+          "longitude": 27.737560272216797,
+          "score": 0.00355593697167933,
+          "distance_km": 1009.4532471364681
+        },
+        {
+          "latitude": 43.790008544921875,
+          "longitude": -81.54481506347656,
+          "score": 0.0035279716830700636,
+          "distance_km": 8165.501901042163
+        },
+        {
+          "latitude": 46.697879791259766,
+          "longitude": 23.545005798339844,
+          "score": 0.0034463582560420036,
+          "distance_km": 1298.2961476682144
+        }
+      ],
+      "status": "ok",
+      "top1_km": 7931.496986289559,
+      "top5_km": 1009.4532471364681,
+      "seconds": 2.4
+    },
+    {
+      "id": "00383",
+      "scene": "street",
+      "environment": "street",
+      "country": "DZ",
+      "camera_location": [
+        36.898519,
+        3.998537
+      ],
+      "candidates": [
+        {
+          "latitude": 32.66670608520508,
+          "longitude": 35.040225982666016,
+          "score": 0.036062512546777725,
+          "distance_km": 2860.819753761485
+        },
+        {
+          "latitude": 32.65903091430664,
+          "longitude": 35.019779205322266,
+          "score": 0.03210863471031189,
+          "distance_km": 2859.268294107011
+        },
+        {
+          "latitude": 35.28626251220703,
+          "longitude": 33.92372131347656,
+          "score": 0.02655605971813202,
+          "distance_km": 2683.8479441871978
+        },
+        {
+          "latitude": 37.15210723876953,
+          "longitude": 36.157379150390625,
+          "score": 0.021906252950429916,
+          "distance_km": 2841.1779351467194
+        },
+        {
+          "latitude": 41.237606048583984,
+          "longitude": 29.11076545715332,
+          "score": 0.019156912341713905,
+          "distance_km": 2212.704625755925
+        }
+      ],
+      "status": "ok",
+      "top1_km": 2860.819753761485,
+      "top5_km": 2212.704625755925,
+      "seconds": 2.1
+    },
+    {
+      "id": "00865",
+      "scene": "street",
+      "environment": "street",
+      "country": "FR",
+      "camera_location": [
+        43.761831,
+        1.233119
+      ],
+      "candidates": [
+        {
+          "latitude": 49.69775390625,
+          "longitude": 2.341226100921631,
+          "score": 0.01870064064860344,
+          "distance_km": 665.4048687377044
+        },
+        {
+          "latitude": 46.87254333496094,
+          "longitude": 0.2940550148487091,
+          "score": 0.013190411031246185,
+          "distance_km": 353.5951362659823
+        },
+        {
+          "latitude": 46.86607360839844,
+          "longitude": 0.2917490005493164,
+          "score": 0.012305746786296368,
+          "distance_km": 352.9298630982473
+        },
+        {
+          "latitude": 49.297645568847656,
+          "longitude": 3.1787381172180176,
+          "score": 0.009687933139503002,
+          "distance_km": 633.2333803738039
+        },
+        {
+          "latitude": 46.434722900390625,
+          "longitude": 4.276319980621338,
+          "score": 0.00932209100574255,
+          "distance_km": 381.2395935722222
+        }
+      ],
+      "status": "ok",
+      "top1_km": 665.4048687377044,
+      "top5_km": 352.9298630982473,
+      "seconds": 2.6
+    },
+    {
+      "id": "00186",
+      "scene": "street",
+      "environment": "street",
+      "country": "IS",
+      "camera_location": [
+        65.764133,
+        -23.918904
+      ],
+      "candidates": [
+        {
+          "latitude": 64.91815948486328,
+          "longitude": -15.418623924255371,
+          "score": 0.041776664555072784,
+          "distance_km": 405.06687426868143
+        },
+        {
+          "latitude": 65.64086151123047,
+          "longitude": -23.253250122070312,
+          "score": 0.0342593789100647,
+          "distance_km": 33.398436444558065
+        },
+        {
+          "latitude": 65.3304672241211,
+          "longitude": -15.725555419921875,
+          "score": 0.02864690124988556,
+          "distance_km": 379.91783729803063
+        },
+        {
+          "latitude": 65.09064483642578,
+          "longitude": -18.0615234375,
+          "score": 0.024693477898836136,
+          "distance_km": 280.890696002932
+        },
+        {
+          "latitude": 64.95088195800781,
+          "longitude": -23.477096557617188,
+          "score": 0.023338858038187027,
+          "distance_km": 92.7197119569245
+        }
+      ],
+      "status": "ok",
+      "top1_km": 405.06687426868143,
+      "top5_km": 33.398436444558065,
+      "seconds": 2.2
+    },
+    {
+      "id": "00991",
+      "scene": "street",
+      "environment": "street",
+      "country": "DZ",
+      "camera_location": [
+        36.893725,
+        3.966935
+      ],
+      "candidates": [
+        {
+          "latitude": 39.78822326660156,
+          "longitude": 19.716167449951172,
+          "score": 0.049102526158094406,
+          "distance_km": 1408.719038207269
+        },
+        {
+          "latitude": 39.79458999633789,
+          "longitude": 19.701147079467773,
+          "score": 0.021697916090488434,
+          "distance_km": 1407.5501508796087
+        },
+        {
+          "latitude": 34.953704833984375,
+          "longitude": 32.51362991333008,
+          "score": 0.021227773278951645,
+          "distance_km": 2569.960976092553
+        },
+        {
+          "latitude": 37.28939437866211,
+          "longitude": 14.891377449035645,
+          "score": 0.016777917742729187,
+          "distance_km": 969.4257433310817
+        },
+        {
+          "latitude": 40.079185485839844,
+          "longitude": -8.594225883483887,
+          "score": 0.016615599393844604,
+          "distance_km": 1148.0525688302805
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1408.719038207269,
+      "top5_km": 969.4257433310817,
+      "seconds": 2.5
+    },
+    {
+      "id": "00513",
+      "scene": "street",
+      "environment": "street",
+      "country": "HR",
+      "camera_location": [
+        43.402773,
+        16.821591
+      ],
+      "candidates": [
+        {
+          "latitude": 38.685508728027344,
+          "longitude": 23.3349609375,
+          "score": 0.025796517729759216,
+          "distance_km": 756.8486219299612
+        },
+        {
+          "latitude": 38.36965560913086,
+          "longitude": 23.2196044921875,
+          "score": 0.023251399397850037,
+          "distance_km": 775.7327373433939
+        },
+        {
+          "latitude": 43.27277755737305,
+          "longitude": 17.046110153198242,
+          "score": 0.02027934230864048,
+          "distance_km": 23.20880467322138
+        },
+        {
+          "latitude": 45.293968200683594,
+          "longitude": 14.274500846862793,
+          "score": 0.02009429596364498,
+          "distance_km": 291.93274728183707
+        },
+        {
+          "latitude": 43.1961669921875,
+          "longitude": 17.144166946411133,
+          "score": 0.01931620202958584,
+          "distance_km": 34.77396331695067
+        }
+      ],
+      "status": "ok",
+      "top1_km": 756.8486219299612,
+      "top5_km": 23.20880467322138,
+      "seconds": 2.4
+    },
+    {
+      "id": "00091",
+      "scene": "street",
+      "environment": "street",
+      "country": "IT",
+      "camera_location": [
+        40.784173,
+        16.424097
+      ],
+      "candidates": [
+        {
+          "latitude": 58.03133773803711,
+          "longitude": 12.809456825256348,
+          "score": 0.009877575561404228,
+          "distance_km": 1934.8603681469522
+        },
+        {
+          "latitude": 58.05950164794922,
+          "longitude": 11.773500442504883,
+          "score": 0.00801779329776764,
+          "distance_km": 1949.023619208589
+        },
+        {
+          "latitude": 63.52468490600586,
+          "longitude": 10.124502182006836,
+          "score": 0.007440052926540375,
+          "distance_km": 2562.014389546342
+        },
+        {
+          "latitude": 58.7702751159668,
+          "longitude": 5.678887844085693,
+          "score": 0.006990863010287285,
+          "distance_km": 2137.426896097871
+        },
+        {
+          "latitude": 68.6597900390625,
+          "longitude": 27.54050064086914,
+          "score": 0.0065382178872823715,
+          "distance_km": 3169.352424523056
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1934.8603681469522,
+      "top5_km": 1934.8603681469522,
+      "seconds": 2.2
+    },
+    {
+      "id": "00277",
+      "scene": "street",
+      "environment": "street",
+      "country": "TR",
+      "camera_location": [
+        39.227694,
+        33.030882
+      ],
+      "candidates": [
+        {
+          "latitude": 34.91514205932617,
+          "longitude": 136.49339294433594,
+          "score": 0.03937503695487976,
+          "distance_km": 8632.981698832342
+        },
+        {
+          "latitude": 36.31420135498047,
+          "longitude": 139.80685424804688,
+          "score": 0.032069429755210876,
+          "distance_km": 8761.359549220715
+        },
+        {
+          "latitude": 35.35797882080078,
+          "longitude": 136.8163604736328,
+          "score": 0.029145296663045883,
+          "distance_km": 8624.25072128327
+        },
+        {
+          "latitude": 36.16687774658203,
+          "longitude": 139.4055633544922,
+          "score": 0.022074759006500244,
+          "distance_km": 8744.815578966598
+        },
+        {
+          "latitude": 38.233253479003906,
+          "longitude": 140.3137969970703,
+          "score": 0.0155786769464612,
+          "distance_km": 8655.691872614365
+        }
+      ],
+      "status": "ok",
+      "top1_km": 8632.981698832342,
+      "top5_km": 8624.25072128327,
+      "seconds": 2.2
+    },
+    {
+      "id": "00102",
+      "scene": "street",
+      "environment": "street",
+      "country": "NO",
+      "camera_location": [
+        70.189191,
+        23.992714
+      ],
+      "candidates": [
+        {
+          "latitude": 44.533531188964844,
+          "longitude": -104.16944122314453,
+          "score": 0.019586406648159027,
+          "distance_km": 6593.86266253551
+        },
+        {
+          "latitude": 41.75620651245117,
+          "longitude": -104.822509765625,
+          "score": 0.01680622063577175,
+          "distance_km": 6904.160417753759
+        },
+        {
+          "latitude": 38.08344268798828,
+          "longitude": -102.40210723876953,
+          "score": 0.01577797345817089,
+          "distance_km": 7231.8758857496
+        },
+        {
+          "latitude": 41.493919372558594,
+          "longitude": -109.15454864501953,
+          "score": 0.014012920670211315,
+          "distance_km": 7035.757327010592
+        },
+        {
+          "latitude": 40.05060958862305,
+          "longitude": -101.53347778320312,
+          "score": 0.011377396062016487,
+          "distance_km": 7000.689238827012
+        }
+      ],
+      "status": "ok",
+      "top1_km": 6593.86266253551,
+      "top5_km": 6593.86266253551,
+      "seconds": 2.2
+    },
+    {
+      "id": "00506",
+      "scene": "street",
+      "environment": "street",
+      "country": "RU",
+      "camera_location": [
+        68.216037,
+        33.327662
+      ],
+      "candidates": [
+        {
+          "latitude": 47.32829284667969,
+          "longitude": -79.81099700927734,
+          "score": 0.04965284466743469,
+          "distance_km": 6035.052493504635
+        },
+        {
+          "latitude": 62.640846252441406,
+          "longitude": -141.02951049804688,
+          "score": 0.04917115718126297,
+          "distance_km": 5457.500462225602
+        },
+        {
+          "latitude": 62.30247116088867,
+          "longitude": -145.3013916015625,
+          "score": 0.03579335659742355,
+          "distance_km": 5501.677037729148
+        },
+        {
+          "latitude": 53.40147018432617,
+          "longitude": -117.5785140991211,
+          "score": 0.03302955627441406,
+          "distance_km": 6280.78484197594
+        },
+        {
+          "latitude": 50.17379379272461,
+          "longitude": -61.608795166015625,
+          "score": 0.026934606954455376,
+          "distance_km": 5132.32698204621
+        }
+      ],
+      "status": "ok",
+      "top1_km": 6035.052493504635,
+      "top5_km": 5132.32698204621,
+      "seconds": 2.3
+    },
+    {
+      "id": "00213",
+      "scene": "street",
+      "environment": "street",
+      "country": "TR",
+      "camera_location": [
+        36.840727,
+        28.20413
+      ],
+      "candidates": [
+        {
+          "latitude": 41.17832946777344,
+          "longitude": 24.36046600341797,
+          "score": 0.0804142877459526,
+          "distance_km": 585.450618928152
+        },
+        {
+          "latitude": 40.47315979003906,
+          "longitude": 31.216310501098633,
+          "score": 0.02082483470439911,
+          "distance_km": 481.1228497489687
+        },
+        {
+          "latitude": 36.50749969482422,
+          "longitude": 30.42766571044922,
+          "score": 0.020544564351439476,
+          "distance_km": 201.72940537255704
+        },
+        {
+          "latitude": 37.924598693847656,
+          "longitude": 22.292160034179688,
+          "score": 0.016923416405916214,
+          "distance_km": 535.9731964447632
+        },
+        {
+          "latitude": 38.851741790771484,
+          "longitude": 21.697311401367188,
+          "score": 0.016808699816465378,
+          "distance_km": 613.3558916684974
+        }
+      ],
+      "status": "ok",
+      "top1_km": 585.450618928152,
+      "top5_km": 201.72940537255704,
+      "seconds": 2.9
+    },
+    {
+      "id": "00664",
+      "scene": "street",
+      "environment": "street",
+      "country": "NO",
+      "camera_location": [
+        69.521864,
+        19.24688
+      ],
+      "candidates": [
+        {
+          "latitude": 62.23699951171875,
+          "longitude": 6.159832954406738,
+          "score": 0.06377680599689484,
+          "distance_km": 1000.4707913796192
+        },
+        {
+          "latitude": 69.72953033447266,
+          "longitude": 20.2093505859375,
+          "score": 0.06271658092737198,
+          "distance_km": 43.83430737093981
+        },
+        {
+          "latitude": 68.43151092529297,
+          "longitude": 18.26374053955078,
+          "score": 0.03528713062405586,
+          "distance_km": 127.42297298087914
+        },
+        {
+          "latitude": 62.56599807739258,
+          "longitude": 7.68483304977417,
+          "score": 0.028947506099939346,
+          "distance_km": 929.8120713607394
+        },
+        {
+          "latitude": 69.4566650390625,
+          "longitude": 17.852333068847656,
+          "score": 0.027949634939432144,
+          "distance_km": 54.81297912670017
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1000.4707913796192,
+      "top5_km": 43.83430737093981,
+      "seconds": 2.2
+    },
+    {
+      "id": "00743",
+      "scene": "street",
+      "environment": "street",
+      "country": "RU",
+      "camera_location": [
+        62.792302,
+        31.847575
+      ],
+      "candidates": [
+        {
+          "latitude": 48.757659912109375,
+          "longitude": 21.641693115234375,
+          "score": 0.024050286039710045,
+          "distance_km": 1681.305797466825
+        },
+        {
+          "latitude": 51.51716613769531,
+          "longitude": 46.012332916259766,
+          "score": 0.010358252562582493,
+          "distance_km": 1509.860815520218
+        },
+        {
+          "latitude": 51.535606384277344,
+          "longitude": 46.00641632080078,
+          "score": 0.007981779985129833,
+          "distance_km": 1507.8632573931282
+        },
+        {
+          "latitude": 33.434417724609375,
+          "longitude": 117.62332153320312,
+          "score": 0.005217290483415127,
+          "distance_km": 6537.537594674646
+        },
+        {
+          "latitude": 29.910167694091797,
+          "longitude": 121.8153305053711,
+          "score": 0.004046632442623377,
+          "distance_km": 7078.701447792897
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1681.305797466825,
+      "top5_km": 1507.8632573931282,
+      "seconds": 2.2
+    },
+    {
+      "id": "00210",
+      "scene": "street",
+      "environment": "street",
+      "country": "NO",
+      "camera_location": [
+        65.033255,
+        13.274413
+      ],
+      "candidates": [
+        {
+          "latitude": 60.881072998046875,
+          "longitude": 10.462904930114746,
+          "score": 0.061088040471076965,
+          "distance_km": 482.96732680876147
+        },
+        {
+          "latitude": 63.61156463623047,
+          "longitude": 14.987753868103027,
+          "score": 0.018429134041070938,
+          "distance_km": 178.32613918024774
+        },
+        {
+          "latitude": 61.507301330566406,
+          "longitude": 15.301294326782227,
+          "score": 0.017401060089468956,
+          "distance_km": 404.90881085391544
+        },
+        {
+          "latitude": 59.93564224243164,
+          "longitude": 12.075090408325195,
+          "score": 0.011883184313774109,
+          "distance_km": 570.1405597586047
+        },
+        {
+          "latitude": 62.3409423828125,
+          "longitude": 17.029945373535156,
+          "score": 0.011234561912715435,
+          "distance_km": 351.84538584103854
+        }
+      ],
+      "status": "ok",
+      "top1_km": 482.96732680876147,
+      "top5_km": 178.32613918024774,
+      "seconds": 2.3
+    },
+    {
+      "id": "00040",
+      "scene": "street",
+      "environment": "street",
+      "country": "NO",
+      "camera_location": [
+        69.562582,
+        19.181508
+      ],
+      "candidates": [
+        {
+          "latitude": 68.43151092529297,
+          "longitude": 18.26374053955078,
+          "score": 0.045115504413843155,
+          "distance_km": 130.9764831201517
+        },
+        {
+          "latitude": 66.75274658203125,
+          "longitude": 15.950688362121582,
+          "score": 0.027252057567238808,
+          "distance_km": 339.7190710593527
+        },
+        {
+          "latitude": 66.80791473388672,
+          "longitude": 15.421966552734375,
+          "score": 0.025147849693894386,
+          "distance_km": 343.3021868563677
+        },
+        {
+          "latitude": 62.367610931396484,
+          "longitude": 8.040699005126953,
+          "score": 0.02198573760688305,
+          "distance_km": 942.6568777516386
+        },
+        {
+          "latitude": 69.72953033447266,
+          "longitude": 20.2093505859375,
+          "score": 0.021185822784900665,
+          "distance_km": 43.87268246854186
+        }
+      ],
+      "status": "ok",
+      "top1_km": 130.9764831201517,
+      "top5_km": 43.87268246854186,
+      "seconds": 2.2
+    },
+    {
+      "id": "00080",
+      "scene": "street",
+      "environment": "street",
+      "country": "RU",
+      "camera_location": [
+        53.556159,
+        42.690125
+      ],
+      "candidates": [
+        {
+          "latitude": 55.838775634765625,
+          "longitude": 37.00725173950195,
+          "score": 0.015759654343128204,
+          "distance_km": 444.4985783018185
+        },
+        {
+          "latitude": 56.03884506225586,
+          "longitude": 13.250155448913574,
+          "score": 0.011304098181426525,
+          "distance_km": 1892.3672906572526
+        },
+        {
+          "latitude": 49.79478454589844,
+          "longitude": 20.654983520507812,
+          "score": 0.00974316243082285,
+          "distance_km": 1568.8091667099686
+        },
+        {
+          "latitude": 58.20065689086914,
+          "longitude": 26.488037109375,
+          "score": 0.009192963130772114,
+          "distance_km": 1131.0010897349189
+        },
+        {
+          "latitude": 57.24552917480469,
+          "longitude": 25.146074295043945,
+          "score": 0.0081139225512743,
+          "distance_km": 1177.1892699571965
+        }
+      ],
+      "status": "ok",
+      "top1_km": 444.4985783018185,
+      "top5_km": 444.4985783018185,
+      "seconds": 2.2
+    },
+    {
+      "id": "00818",
+      "scene": "street",
+      "environment": "street",
+      "country": "TR",
+      "camera_location": [
+        38.591323,
+        33.945104
+      ],
+      "candidates": [
+        {
+          "latitude": 38.756690979003906,
+          "longitude": 30.531381607055664,
+          "score": 0.12493381649255753,
+          "distance_km": 296.90267560114955
+        },
+        {
+          "latitude": 39.58287048339844,
+          "longitude": 32.149818420410156,
+          "score": 0.11151249706745148,
+          "distance_km": 190.16429493230095
+        },
+        {
+          "latitude": 39.4266471862793,
+          "longitude": 29.977569580078125,
+          "score": 0.029820257797837257,
+          "distance_km": 355.1353385983219
+        },
+        {
+          "latitude": 37.227664947509766,
+          "longitude": 39.587833404541016,
+          "score": 0.02678740955889225,
+          "distance_km": 517.639545536045
+        },
+        {
+          "latitude": 38.35000228881836,
+          "longitude": 29.271869659423828,
+          "score": 0.022222798317670822,
+          "distance_km": 407.67957087416903
+        }
+      ],
+      "status": "ok",
+      "top1_km": 296.90267560114955,
+      "top5_km": 190.16429493230095,
+      "seconds": 2.5
+    },
+    {
+      "id": "00554",
+      "scene": "street",
+      "environment": "street",
+      "country": "TR",
+      "camera_location": [
+        39.929972,
+        29.732033
+      ],
+      "candidates": [
+        {
+          "latitude": 47.62678909301758,
+          "longitude": 7.91569185256958,
+          "score": 0.012347405776381493,
+          "distance_km": 1940.4018148050036
+        },
+        {
+          "latitude": 46.697879791259766,
+          "longitude": 23.545005798339844,
+          "score": 0.012117607519030571,
+          "distance_km": 903.1759579124337
+        },
+        {
+          "latitude": 47.62593460083008,
+          "longitude": 7.916259765625,
+          "score": 0.011768781580030918,
+          "distance_km": 1940.3317911741553
+        },
+        {
+          "latitude": 51.177093505859375,
+          "longitude": 7.735811233520508,
+          "score": 0.009977486915886402,
+          "distance_km": 2107.1595623989683
+        },
+        {
+          "latitude": 47.84104537963867,
+          "longitude": 8.31549072265625,
+          "score": 0.009182964451611042,
+          "distance_km": 1919.7457629895732
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1940.4018148050036,
+      "top5_km": 903.1759579124337,
+      "seconds": 2.2
+    },
+    {
+      "id": "00300",
+      "scene": "street",
+      "environment": "street",
+      "country": "DZ",
+      "camera_location": [
+        36.432984,
+        3.926633
+      ],
+      "candidates": [
+        {
+          "latitude": 39.822776794433594,
+          "longitude": -0.49369800090789795,
+          "score": 0.019203102216124535,
+          "distance_km": 539.830255144411
+        },
+        {
+          "latitude": 34.6806526184082,
+          "longitude": -1.9006340503692627,
+          "score": 0.017251480370759964,
+          "distance_km": 561.881166331104
+        },
+        {
+          "latitude": 32.69829559326172,
+          "longitude": -5.849916934967041,
+          "score": 0.01201458740979433,
+          "distance_km": 986.1698500344845
+        },
+        {
+          "latitude": 38.990081787109375,
+          "longitude": -0.46992000937461853,
+          "score": 0.011053040623664856,
+          "distance_km": 479.9217456916599
+        },
+        {
+          "latitude": 36.74053955078125,
+          "longitude": -4.557748794555664,
+          "score": 0.010162010788917542,
+          "distance_km": 758.0473661901682
+        }
+      ],
+      "status": "ok",
+      "top1_km": 539.830255144411,
+      "top5_km": 479.9217456916599,
+      "seconds": 2.1
+    },
+    {
+      "id": "00878",
+      "scene": "street",
+      "environment": "street",
+      "country": "RU",
+      "camera_location": [
+        53.455054,
+        44.796289
+      ],
+      "candidates": [
+        {
+          "latitude": 51.220645904541016,
+          "longitude": 52.998046875,
+          "score": 0.06434404104948044,
+          "distance_km": 609.6454745657212
+        },
+        {
+          "latitude": 49.81959915161133,
+          "longitude": 91.02001190185547,
+          "score": 0.06180203706026077,
+          "distance_km": 3158.598435913428
+        },
+        {
+          "latitude": 43.62812423706055,
+          "longitude": 51.240234375,
+          "score": 0.03801628202199936,
+          "distance_km": 1190.0624222071533
+        },
+        {
+          "latitude": 43.93574905395508,
+          "longitude": 117.26605987548828,
+          "score": 0.02905500866472721,
+          "distance_km": 5186.039433990801
+        },
+        {
+          "latitude": 45.642127990722656,
+          "longitude": 63.30528259277344,
+          "score": 0.028264235705137253,
+          "distance_km": 1585.7569753634166
+        }
+      ],
+      "status": "ok",
+      "top1_km": 609.6454745657212,
+      "top5_km": 609.6454745657212,
+      "seconds": 2.2
+    },
+    {
+      "id": "00984",
+      "scene": "street",
+      "environment": "street",
+      "country": "FR",
+      "camera_location": [
+        48.369579,
+        -4.686
+      ],
+      "candidates": [
+        {
+          "latitude": 46.303096771240234,
+          "longitude": -1.1066999435424805,
+          "score": 0.06069168820977211,
+          "distance_km": 354.26168309523194
+        },
+        {
+          "latitude": 42.46970748901367,
+          "longitude": -5.857858180999756,
+          "score": 0.019610535353422165,
+          "distance_km": 662.3577961107617
+        },
+        {
+          "latitude": 45.694549560546875,
+          "longitude": -1.0347739458084106,
+          "score": 0.01584288477897644,
+          "distance_km": 406.1728747466917
+        },
+        {
+          "latitude": 43.51385498046875,
+          "longitude": 4.657622814178467,
+          "score": 0.009111392311751842,
+          "distance_km": 900.8877679179558
+        },
+        {
+          "latitude": 39.386505126953125,
+          "longitude": -3.79380202293396,
+          "score": 0.008732825517654419,
+          "distance_km": 1001.4089514484077
+        }
+      ],
+      "status": "ok",
+      "top1_km": 354.26168309523194,
+      "top5_km": 354.26168309523194,
+      "seconds": 2.2
+    },
+    {
+      "id": "00874",
+      "scene": "street",
+      "environment": "street",
+      "country": "FR",
+      "camera_location": [
+        43.800218,
+        -0.913701
+      ],
+      "candidates": [
+        {
+          "latitude": 43.580142974853516,
+          "longitude": 0.6033890247344971,
+          "score": 0.02340327762067318,
+          "distance_km": 124.40778988239259
+        },
+        {
+          "latitude": 43.391361236572266,
+          "longitude": 1.5086489915847778,
+          "score": 0.015570730902254581,
+          "distance_km": 200.29097199809516
+        },
+        {
+          "latitude": 46.303096771240234,
+          "longitude": -1.1066999435424805,
+          "score": 0.014334174804389477,
+          "distance_km": 278.71981527351994
+        },
+        {
+          "latitude": 41.89870071411133,
+          "longitude": 2.767524003982544,
+          "score": 0.01024746522307396,
+          "distance_km": 367.045757496324
+        },
+        {
+          "latitude": 41.90042495727539,
+          "longitude": 2.7656359672546387,
+          "score": 0.009516863152384758,
+          "distance_km": 366.80620525557964
+        }
+      ],
+      "status": "ok",
+      "top1_km": 124.40778988239259,
+      "top5_km": 124.40778988239259,
+      "seconds": 2.2
+    },
+    {
+      "id": "00360",
+      "scene": "street",
+      "environment": "street",
+      "country": "FI",
+      "camera_location": [
+        62.932588,
+        31.452421
+      ],
+      "candidates": [
+        {
+          "latitude": 68.15609741210938,
+          "longitude": 24.136680603027344,
+          "score": 0.05943447723984718,
+          "distance_km": 670.3945736418066
+        },
+        {
+          "latitude": 61.72563552856445,
+          "longitude": 25.06194305419922,
+          "score": 0.04520726203918457,
+          "distance_km": 356.04723855201826
+        },
+        {
+          "latitude": 65.46128845214844,
+          "longitude": 29.361047744750977,
+          "score": 0.03778158873319626,
+          "distance_km": 298.8040339043091
+        },
+        {
+          "latitude": 65.46328735351562,
+          "longitude": 29.350919723510742,
+          "score": 0.03692743182182312,
+          "distance_km": 299.17779092615706
+        },
+        {
+          "latitude": 65.46817016601562,
+          "longitude": 29.511423110961914,
+          "score": 0.03323426470160484,
+          "distance_km": 297.1453845437543
+        }
+      ],
+      "status": "ok",
+      "top1_km": 670.3945736418066,
+      "top5_km": 297.1453845437543,
+      "seconds": 2.2
+    },
+    {
+      "id": "00205",
+      "scene": "street",
+      "environment": "street",
+      "country": "RO",
+      "camera_location": [
+        46.939632,
+        26.299149
+      ],
+      "candidates": [
+        {
+          "latitude": 41.706947326660156,
+          "longitude": 20.95916748046875,
+          "score": 0.03133036196231842,
+          "distance_km": 720.0341539455526
+        },
+        {
+          "latitude": 42.359031677246094,
+          "longitude": 20.509300231933594,
+          "score": 0.026742316782474518,
+          "distance_km": 684.5996284197466
+        },
+        {
+          "latitude": 41.6844482421875,
+          "longitude": 20.430965423583984,
+          "score": 0.02403048425912857,
+          "distance_km": 747.5155354889339
+        },
+        {
+          "latitude": 39.06666564941406,
+          "longitude": 21.983234405517578,
+          "score": 0.016282914206385612,
+          "distance_km": 942.7794335785635
+        },
+        {
+          "latitude": 39.99264144897461,
+          "longitude": 22.572956085205078,
+          "score": 0.011176011525094509,
+          "distance_km": 828.6827434018712
+        }
+      ],
+      "status": "ok",
+      "top1_km": 720.0341539455526,
+      "top5_km": 684.5996284197466,
+      "seconds": 2.3
+    },
+    {
+      "id": "00996",
+      "scene": "street",
+      "environment": "street",
+      "country": "TR",
+      "camera_location": [
+        40.017124,
+        38.604448
+      ],
+      "candidates": [
+        {
+          "latitude": 36.75071334838867,
+          "longitude": 36.19720458984375,
+          "score": 0.10805899649858475,
+          "distance_km": 419.41388388473797
+        },
+        {
+          "latitude": 37.15210723876953,
+          "longitude": 36.157379150390625,
+          "score": 0.1070970818400383,
+          "distance_km": 383.01542602179427
+        },
+        {
+          "latitude": 39.58287048339844,
+          "longitude": 32.149818420410156,
+          "score": 0.07445131987333298,
+          "distance_km": 553.4010794944838
+        },
+        {
+          "latitude": 41.34859085083008,
+          "longitude": 21.54092788696289,
+          "score": 0.03129999339580536,
+          "distance_km": 1444.0718666214257
+        },
+        {
+          "latitude": 40.05766296386719,
+          "longitude": 46.53009796142578,
+          "score": 0.028749017044901848,
+          "distance_km": 674.5312097180908
+        }
+      ],
+      "status": "ok",
+      "top1_km": 419.41388388473797,
+      "top5_km": 383.01542602179427,
+      "seconds": 2.1
+    },
+    {
+      "id": "00147",
+      "scene": "street",
+      "environment": "street",
+      "country": "ES",
+      "camera_location": [
+        39.123478,
+        -0.372068
+      ],
+      "candidates": [
+        {
+          "latitude": 41.85773468017578,
+          "longitude": 2.6736249923706055,
+          "score": 0.013463445007801056,
+          "distance_km": 398.40645221648253
+        },
+        {
+          "latitude": 32.73886489868164,
+          "longitude": 35.090126037597656,
+          "score": 0.008742368780076504,
+          "distance_km": 3249.1523602796415
+        },
+        {
+          "latitude": 37.94338607788086,
+          "longitude": -0.8694639801979065,
+          "score": 0.006509571801871061,
+          "distance_km": 138.1678511096236
+        },
+        {
+          "latitude": 40.921199798583984,
+          "longitude": 0.4000700116157532,
+          "score": 0.00561539176851511,
+          "distance_km": 210.43022178372993
+        },
+        {
+          "latitude": 39.75761413574219,
+          "longitude": 2.8904340267181396,
+          "score": 0.0055030896328389645,
+          "distance_km": 288.88256166425913
+        }
+      ],
+      "status": "ok",
+      "top1_km": 398.40645221648253,
+      "top5_km": 138.1678511096236,
+      "seconds": 2.2
+    },
+    {
+      "id": "00589",
+      "scene": "street",
+      "environment": "street",
+      "country": "RU",
+      "camera_location": [
+        44.485993,
+        38.331268
+      ],
+      "candidates": [
+        {
+          "latitude": 36.31429672241211,
+          "longitude": -83.86602020263672,
+          "score": 0.07902618497610092,
+          "distance_km": 9313.78421974819
+        },
+        {
+          "latitude": 38.673851013183594,
+          "longitude": -83.17937469482422,
+          "score": 0.02045462653040886,
+          "distance_km": 9069.07859611437
+        },
+        {
+          "latitude": 35.8801383972168,
+          "longitude": -84.43569946289062,
+          "score": 0.018539903685450554,
+          "distance_km": 9383.189904247009
+        },
+        {
+          "latitude": 35.4476318359375,
+          "longitude": -83.8166275024414,
+          "score": 0.014832418411970139,
+          "distance_km": 9387.659602698424
+        },
+        {
+          "latitude": 35.9847412109375,
+          "longitude": -86.99085998535156,
+          "score": 0.013537565246224403,
+          "distance_km": 9510.343608597172
+        }
+      ],
+      "status": "ok",
+      "top1_km": 9313.78421974819,
+      "top5_km": 9069.07859611437,
+      "seconds": 2.1
+    },
+    {
+      "id": "00833",
+      "scene": "street",
+      "environment": "street",
+      "country": "IE",
+      "camera_location": [
+        51.707026,
+        -9.051836
+      ],
+      "candidates": [
+        {
+          "latitude": 52.78213119506836,
+          "longitude": -8.203654289245605,
+          "score": 0.10405877232551575,
+          "distance_km": 132.76084720688888
+        },
+        {
+          "latitude": 52.37339782714844,
+          "longitude": -7.817974090576172,
+          "score": 0.048945069313049316,
+          "distance_km": 112.30232556417404
+        },
+        {
+          "latitude": 52.72065734863281,
+          "longitude": -7.914018154144287,
+          "score": 0.04596157744526863,
+          "distance_km": 136.7920770503656
+        },
+        {
+          "latitude": 52.75282669067383,
+          "longitude": -7.952803134918213,
+          "score": 0.030427979305386543,
+          "distance_km": 138.29125151350226
+        },
+        {
+          "latitude": 52.52243423461914,
+          "longitude": -8.519124031066895,
+          "score": 0.029405366629362106,
+          "distance_km": 97.69300062737014
+        }
+      ],
+      "status": "ok",
+      "top1_km": 132.76084720688888,
+      "top5_km": 97.69300062737014,
+      "seconds": 2.1
+    },
+    {
+      "id": "00475",
+      "scene": "street",
+      "environment": "street",
+      "country": "ES",
+      "camera_location": [
+        39.367403,
+        3.017657
+      ],
+      "candidates": [
+        {
+          "latitude": 39.55656051635742,
+          "longitude": 2.7792348861694336,
+          "score": 0.012565180659294128,
+          "distance_km": 29.348574399690936
+        },
+        {
+          "latitude": 39.554351806640625,
+          "longitude": 2.732848882675171,
+          "score": 0.011316133663058281,
+          "distance_km": 32.0929208016423
+        },
+        {
+          "latitude": 40.65399169921875,
+          "longitude": 0.4695590138435364,
+          "score": 0.011080339550971985,
+          "distance_km": 259.90829069508607
+        },
+        {
+          "latitude": 39.60677719116211,
+          "longitude": 2.694118022918701,
+          "score": 0.010876363143324852,
+          "distance_km": 38.46255639932794
+        },
+        {
+          "latitude": 39.634334564208984,
+          "longitude": 2.747833013534546,
+          "score": 0.010250522755086422,
+          "distance_km": 37.642319161716465
+        }
+      ],
+      "status": "ok",
+      "top1_km": 29.348574399690936,
+      "top5_km": 29.348574399690936,
+      "seconds": 2.2
+    },
+    {
+      "id": "00291",
+      "scene": "street",
+      "environment": "street",
+      "country": "RU",
+      "camera_location": [
+        54.06234,
+        42.837233
+      ],
+      "candidates": [
+        {
+          "latitude": 56.583595275878906,
+          "longitude": 37.35614776611328,
+          "score": 0.11758099496364594,
+          "distance_km": 445.6839185343926
+        },
+        {
+          "latitude": 59.608131408691406,
+          "longitude": 60.57655334472656,
+          "score": 0.1026485338807106,
+          "distance_km": 1237.2793367060617
+        },
+        {
+          "latitude": 61.669307708740234,
+          "longitude": 50.82979202270508,
+          "score": 0.06852476298809052,
+          "distance_km": 967.394027653419
+        },
+        {
+          "latitude": 56.90300369262695,
+          "longitude": 37.3095703125,
+          "score": 0.048802826553583145,
+          "distance_km": 469.9301690405267
+        },
+        {
+          "latitude": 60.01472091674805,
+          "longitude": 30.379165649414062,
+          "score": 0.01823614537715912,
+          "distance_km": 1000.2012738564466
+        }
+      ],
+      "status": "ok",
+      "top1_km": 445.6839185343926,
+      "top5_km": 445.6839185343926,
+      "seconds": 2.4
+    },
+    {
+      "id": "00927",
+      "scene": "street",
+      "environment": "street",
+      "country": "RU",
+      "camera_location": [
+        62.896327,
+        40.290923
+      ],
+      "candidates": [
+        {
+          "latitude": 56.367530822753906,
+          "longitude": 36.876983642578125,
+          "score": 0.02295653522014618,
+          "distance_km": 750.6434690263524
+        },
+        {
+          "latitude": 56.06647872924805,
+          "longitude": 35.12174606323242,
+          "score": 0.01979726366698742,
+          "distance_km": 812.9811545765115
+        },
+        {
+          "latitude": 63.1548957824707,
+          "longitude": 29.987869262695312,
+          "score": 0.019231805577874184,
+          "distance_km": 519.8904477131183
+        },
+        {
+          "latitude": 56.583595275878906,
+          "longitude": 37.35614776611328,
+          "score": 0.018756190314888954,
+          "distance_km": 720.7598323876316
+        },
+        {
+          "latitude": 64.6568374633789,
+          "longitude": 25.617586135864258,
+          "score": 0.01717262528836727,
+          "distance_km": 745.1675631447373
+        }
+      ],
+      "status": "ok",
+      "top1_km": 750.6434690263524,
+      "top5_km": 519.8904477131183,
+      "seconds": 2.5
+    },
+    {
+      "id": "00363",
+      "scene": "street",
+      "environment": "street",
+      "country": "FR",
+      "camera_location": [
+        43.955025,
+        -1.067132
+      ],
+      "candidates": [
+        {
+          "latitude": 50.808563232421875,
+          "longitude": 9.73088264465332,
+          "score": 0.01559294294565916,
+          "distance_km": 1112.2420452123326
+        },
+        {
+          "latitude": 49.11480712890625,
+          "longitude": -1.0972590446472168,
+          "score": 0.011600594967603683,
+          "distance_km": 573.7462098288133
+        },
+        {
+          "latitude": 48.125179290771484,
+          "longitude": 17.211971282958984,
+          "score": 0.00866540614515543,
+          "distance_km": 1480.9351443965584
+        },
+        {
+          "latitude": 50.074466705322266,
+          "longitude": 8.369318008422852,
+          "score": 0.007157054729759693,
+          "distance_km": 985.9221086789747
+        },
+        {
+          "latitude": 50.060462951660156,
+          "longitude": 8.348095893859863,
+          "score": 0.006618158426135778,
+          "distance_km": 983.7607460351851
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1112.2420452123326,
+      "top5_km": 573.7462098288133,
+      "seconds": 2.4
+    },
+    {
+      "id": "00406",
+      "scene": "street",
+      "environment": "street",
+      "country": "TR",
+      "camera_location": [
+        38.080832,
+        30.26445
+      ],
+      "candidates": [
+        {
+          "latitude": 38.855560302734375,
+          "longitude": -119.59056091308594,
+          "score": 0.014574069529771805,
+          "distance_km": 10922.585626362352
+        },
+        {
+          "latitude": 37.18726348876953,
+          "longitude": -3.7601850032806396,
+          "score": 0.010304221883416176,
+          "distance_km": 2980.965563834132
+        },
+        {
+          "latitude": 39.39269256591797,
+          "longitude": -119.79955291748047,
+          "score": 0.009755803272128105,
+          "distance_km": 10874.966190609532
+        },
+        {
+          "latitude": 39.17916488647461,
+          "longitude": -119.73983001708984,
+          "score": 0.009422747418284416,
+          "distance_km": 10894.718753500545
+        },
+        {
+          "latitude": 34.13816833496094,
+          "longitude": -117.39533233642578,
+          "score": 0.009229213930666447,
+          "distance_km": 11318.511570216488
+        }
+      ],
+      "status": "ok",
+      "top1_km": 10922.585626362352,
+      "top5_km": 2980.965563834132,
+      "seconds": 2.2
+    },
+    {
+      "id": "00946",
+      "scene": "street",
+      "environment": "street",
+      "country": "NO",
+      "camera_location": [
+        68.661968,
+        15.499171
+      ],
+      "candidates": [
+        {
+          "latitude": 62.22396469116211,
+          "longitude": 9.555573463439941,
+          "score": 0.03155405446887016,
+          "distance_km": 765.9248864816225
+        },
+        {
+          "latitude": 62.02463150024414,
+          "longitude": 7.399291038513184,
+          "score": 0.023883622139692307,
+          "distance_km": 826.6081592790617
+        },
+        {
+          "latitude": 67.32292175292969,
+          "longitude": 15.175552368164062,
+          "score": 0.02309587597846985,
+          "distance_km": 149.50397038788276
+        },
+        {
+          "latitude": 62.367610931396484,
+          "longitude": 8.040699005126953,
+          "score": 0.01842888817191124,
+          "distance_km": 778.4821320397498
+        },
+        {
+          "latitude": 66.75274658203125,
+          "longitude": 15.950688362121582,
+          "score": 0.015905067324638367,
+          "distance_km": 213.1468129346497
+        }
+      ],
+      "status": "ok",
+      "top1_km": 765.9248864816225,
+      "top5_km": 149.50397038788276,
+      "seconds": 2.3
+    },
+    {
+      "id": "00107",
+      "scene": "street",
+      "environment": "street",
+      "country": "IE",
+      "camera_location": [
+        54.150667,
+        -8.409111
+      ],
+      "candidates": [
+        {
+          "latitude": 52.75282669067383,
+          "longitude": -7.952803134918213,
+          "score": 0.06882385909557343,
+          "distance_km": 158.341397075537
+        },
+        {
+          "latitude": 52.72065734863281,
+          "longitude": -7.914018154144287,
+          "score": 0.05789926275610924,
+          "distance_km": 162.35553132338754
+        },
+        {
+          "latitude": 53.09555435180664,
+          "longitude": -7.721388816833496,
+          "score": 0.03549004718661308,
+          "distance_km": 125.78304472624006
+        },
+        {
+          "latitude": 52.78213119506836,
+          "longitude": -8.203654289245605,
+          "score": 0.03400140255689621,
+          "distance_km": 152.78056203414238
+        },
+        {
+          "latitude": 52.55278396606445,
+          "longitude": -8.77970027923584,
+          "score": 0.03386626020073891,
+          "distance_km": 179.3702533466775
+        }
+      ],
+      "status": "ok",
+      "top1_km": 158.341397075537,
+      "top5_km": 125.78304472624006,
+      "seconds": 2.3
+    },
+    {
+      "id": "00389",
+      "scene": "street",
+      "environment": "street",
+      "country": "FI",
+      "camera_location": [
+        63.75948,
+        26.806415
+      ],
+      "candidates": [
+        {
+          "latitude": 68.15609741210938,
+          "longitude": 24.136680603027344,
+          "score": 0.047530144453048706,
+          "distance_km": 503.50272639682896
+        },
+        {
+          "latitude": 67.14714050292969,
+          "longitude": 26.88711929321289,
+          "score": 0.027926664799451828,
+          "distance_km": 376.7090261644483
+        },
+        {
+          "latitude": 61.74300003051758,
+          "longitude": 25.078306198120117,
+          "score": 0.022244831547141075,
+          "distance_km": 240.84399516019235
+        },
+        {
+          "latitude": 67.15716552734375,
+          "longitude": 26.91727638244629,
+          "score": 0.021154263988137245,
+          "distance_km": 377.83993022990785
+        },
+        {
+          "latitude": 64.6568374633789,
+          "longitude": 25.617586135864258,
+          "score": 0.021053874865174294,
+          "distance_km": 115.1674466487525
+        }
+      ],
+      "status": "ok",
+      "top1_km": 503.50272639682896,
+      "top5_km": 115.1674466487525,
+      "seconds": 2.3
+    },
+    {
+      "id": "00367",
+      "scene": "street",
+      "environment": "street",
+      "country": "IT",
+      "camera_location": [
+        40.634142,
+        8.830139
+      ],
+      "candidates": [
+        {
+          "latitude": 40.578758239746094,
+          "longitude": -4.042452812194824,
+          "score": 0.009746287018060684,
+          "distance_km": 1085.7375353715956
+        },
+        {
+          "latitude": 41.89870071411133,
+          "longitude": 2.767524003982544,
+          "score": 0.009661388583481312,
+          "distance_km": 525.7281127111067
+        },
+        {
+          "latitude": 41.90042495727539,
+          "longitude": 2.7656359672546387,
+          "score": 0.009162671864032745,
+          "distance_km": 525.9248208271039
+        },
+        {
+          "latitude": 38.862125396728516,
+          "longitude": -3.9802470207214355,
+          "score": 0.00718638626858592,
+          "distance_km": 1111.7373034867303
+        },
+        {
+          "latitude": 40.91176223754883,
+          "longitude": -4.371699810028076,
+          "score": 0.0059390258975327015,
+          "distance_km": 1111.078060458185
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1085.7375353715956,
+      "top5_km": 525.7281127111067,
+      "seconds": 2.2
+    },
+    {
+      "id": "00365",
+      "scene": "street",
+      "environment": "street",
+      "country": "SE",
+      "camera_location": [
+        57.149667,
+        15.541542
+      ],
+      "candidates": [
+        {
+          "latitude": 55.90048599243164,
+          "longitude": 13.979759216308594,
+          "score": 0.018148016184568405,
+          "distance_km": 168.71833978957105
+        },
+        {
+          "latitude": 59.46615219116211,
+          "longitude": 18.263185501098633,
+          "score": 0.012171830050647259,
+          "distance_km": 302.6414590932737
+        },
+        {
+          "latitude": 59.639835357666016,
+          "longitude": 18.521617889404297,
+          "score": 0.012151834554970264,
+          "distance_km": 326.7726893745747
+        },
+        {
+          "latitude": 56.73487091064453,
+          "longitude": 15.812780380249023,
+          "score": 0.011489423923194408,
+          "distance_km": 48.969469842007285
+        },
+        {
+          "latitude": 58.82231903076172,
+          "longitude": 12.56870174407959,
+          "score": 0.010302216745913029,
+          "distance_km": 255.49565069654147
+        }
+      ],
+      "status": "ok",
+      "top1_km": 168.71833978957105,
+      "top5_km": 48.969469842007285,
+      "seconds": 2.3
+    },
+    {
+      "id": "00719",
+      "scene": "street",
+      "environment": "street",
+      "country": "ES",
+      "camera_location": [
+        43.323964,
+        -4.681338
+      ],
+      "candidates": [
+        {
+          "latitude": 45.973873138427734,
+          "longitude": 9.080376625061035,
+          "score": 0.01648230291903019,
+          "distance_km": 1126.20059200857
+        },
+        {
+          "latitude": 42.43916702270508,
+          "longitude": 2.6725950241088867,
+          "score": 0.007809678558260202,
+          "distance_km": 607.0083689862926
+        },
+        {
+          "latitude": 43.07148742675781,
+          "longitude": -1.0901410579681396,
+          "score": 0.007786512840539217,
+          "distance_km": 292.43221879494763
+        },
+        {
+          "latitude": 40.10840606689453,
+          "longitude": 9.076080322265625,
+          "score": 0.0072369687259197235,
+          "distance_km": 1194.909849228718
+        },
+        {
+          "latitude": 43.03903579711914,
+          "longitude": -6.585444927215576,
+          "score": 0.006734014023095369,
+          "distance_km": 157.6026318251322
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1126.20059200857,
+      "top5_km": 157.6026318251322,
+      "seconds": 2.5
+    },
+    {
+      "id": "00123",
+      "scene": "street",
+      "environment": "street",
+      "country": "TN",
+      "camera_location": [
+        36.646796,
+        9.757739
+      ],
+      "candidates": [
+        {
+          "latitude": 39.58287048339844,
+          "longitude": 32.149818420410156,
+          "score": 0.04030155763030052,
+          "distance_km": 1980.6687717761197
+        },
+        {
+          "latitude": 31.631824493408203,
+          "longitude": 34.952144622802734,
+          "score": 0.03254656121134758,
+          "distance_km": 2377.3228345112757
+        },
+        {
+          "latitude": 31.835630416870117,
+          "longitude": 35.54951858520508,
+          "score": 0.01947878673672676,
+          "distance_km": 2422.5496908110567
+        },
+        {
+          "latitude": 31.678218841552734,
+          "longitude": 34.88365173339844,
+          "score": 0.019121862947940826,
+          "distance_km": 2369.447555659647
+        },
+        {
+          "latitude": 32.587032318115234,
+          "longitude": 35.17822265625,
+          "score": 0.01618357002735138,
+          "distance_km": 2362.3362986141833
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1980.6687717761197,
+      "top5_km": 1980.6687717761197,
+      "seconds": 2.4
+    },
+    {
+      "id": "00646",
+      "scene": "street",
+      "environment": "street",
+      "country": "AX",
+      "camera_location": [
+        60.225201,
+        20.059664
+      ],
+      "candidates": [
+        {
+          "latitude": 57.422000885009766,
+          "longitude": 13.29283332824707,
+          "score": 0.04886960610747337,
+          "distance_km": 498.472322394388
+        },
+        {
+          "latitude": 57.44187545776367,
+          "longitude": 13.63313102722168,
+          "score": 0.04868976026773453,
+          "distance_km": 481.8732998351254
+        },
+        {
+          "latitude": 57.75116729736328,
+          "longitude": 12.782249450683594,
+          "score": 0.03043401800096035,
+          "distance_km": 499.07686923578575
+        },
+        {
+          "latitude": 59.048675537109375,
+          "longitude": 16.725311279296875,
+          "score": 0.02597767859697342,
+          "distance_km": 228.5144511657256
+        },
+        {
+          "latitude": 59.65978240966797,
+          "longitude": 18.357929229736328,
+          "score": 0.01605924218893051,
+          "distance_km": 113.7287366301663
+        }
+      ],
+      "status": "ok",
+      "top1_km": 498.472322394388,
+      "top5_km": 113.7287366301663,
+      "seconds": 2.5
+    },
+    {
+      "id": "00023",
+      "scene": "street",
+      "environment": "street",
+      "country": "RU",
+      "camera_location": [
+        50.082647,
+        40.009895
+      ],
+      "candidates": [
+        {
+          "latitude": 61.669307708740234,
+          "longitude": 50.82979202270508,
+          "score": 0.04850631579756737,
+          "distance_km": 1450.1061353540447
+        },
+        {
+          "latitude": 55.33509826660156,
+          "longitude": 86.07616424560547,
+          "score": 0.046187467873096466,
+          "distance_km": 3098.38694090156
+        },
+        {
+          "latitude": 56.12336730957031,
+          "longitude": 36.621337890625,
+          "score": 0.04117148742079735,
+          "distance_km": 708.549227070013
+        },
+        {
+          "latitude": 56.12177658081055,
+          "longitude": 36.617774963378906,
+          "score": 0.04064252972602844,
+          "distance_km": 708.4585208816787
+        },
+        {
+          "latitude": 56.583595275878906,
+          "longitude": 37.35614776611328,
+          "score": 0.02955947071313858,
+          "distance_km": 743.8938225238376
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1450.1061353540447,
+      "top5_km": 708.4585208816787,
+      "seconds": 2.4
+    },
+    {
+      "id": "00649",
+      "scene": "street",
+      "environment": "street",
+      "country": "IS",
+      "camera_location": [
+        65.923184,
+        -18.302241
+      ],
+      "candidates": [
+        {
+          "latitude": 65.74208068847656,
+          "longitude": -19.652019500732422,
+          "score": 0.07071792334318161,
+          "distance_km": 64.66095459171439
+        },
+        {
+          "latitude": 64.96461486816406,
+          "longitude": -22.889657974243164,
+          "score": 0.06001007929444313,
+          "distance_km": 237.2005700419255
+        },
+        {
+          "latitude": 66.05083465576172,
+          "longitude": -17.361236572265625,
+          "score": 0.03483991324901581,
+          "distance_km": 44.88349170587778
+        },
+        {
+          "latitude": 66.07453918457031,
+          "longitude": -23.125661849975586,
+          "score": 0.03009604476392269,
+          "distance_km": 218.75242317367653
+        },
+        {
+          "latitude": 65.65827178955078,
+          "longitude": -19.6875,
+          "score": 0.027840344235301018,
+          "distance_km": 69.69373788115017
+        }
+      ],
+      "status": "ok",
+      "top1_km": 64.66095459171439,
+      "top5_km": 44.88349170587778,
+      "seconds": 2.2
+    },
+    {
+      "id": "00308",
+      "scene": "street",
+      "environment": "street",
+      "country": "GB",
+      "camera_location": [
+        52.035974,
+        -0.351193
+      ],
+      "candidates": [
+        {
+          "latitude": 51.27598571777344,
+          "longitude": -1.99384605884552,
+          "score": 0.006701514590531588,
+          "distance_km": 141.3513665002941
+        },
+        {
+          "latitude": 51.261924743652344,
+          "longitude": -0.9504200220108032,
+          "score": 0.006135695613920689,
+          "distance_km": 95.48400288403705
+        },
+        {
+          "latitude": 51.1431770324707,
+          "longitude": 0.8739380240440369,
+          "score": 0.006007170304656029,
+          "distance_km": 130.452688735626
+        },
+        {
+          "latitude": 52.170166015625,
+          "longitude": -0.935666024684906,
+          "score": 0.005520523060113192,
+          "distance_km": 42.61733149399593
+        },
+        {
+          "latitude": 51.27082824707031,
+          "longitude": -2.0001978874206543,
+          "score": 0.004812183789908886,
+          "distance_km": 142.05069599277994
+        }
+      ],
+      "status": "ok",
+      "top1_km": 141.3513665002941,
+      "top5_km": 42.61733149399593,
+      "seconds": 2.2
+    },
+    {
+      "id": "00236",
+      "scene": "street",
+      "environment": "street",
+      "country": "TR",
+      "camera_location": [
+        41.485259,
+        36.091559
+      ],
+      "candidates": [
+        {
+          "latitude": 41.67618179321289,
+          "longitude": 26.559619903564453,
+          "score": 0.19077543914318085,
+          "distance_km": 792.7102017392737
+        },
+        {
+          "latitude": 38.756690979003906,
+          "longitude": 30.531381607055664,
+          "score": 0.14875243604183197,
+          "distance_km": 561.5749796064923
+        },
+        {
+          "latitude": 41.6739387512207,
+          "longitude": 26.54571533203125,
+          "score": 0.13883987069129944,
+          "distance_km": 793.8717398023596
+        },
+        {
+          "latitude": 41.685218811035156,
+          "longitude": 26.54296875,
+          "score": 0.0705319419503212,
+          "distance_km": 794.0643492225897
+        },
+        {
+          "latitude": 39.4266471862793,
+          "longitude": 29.977569580078125,
+          "score": 0.05180848017334938,
+          "distance_km": 565.5053518338017
+        }
+      ],
+      "status": "ok",
+      "top1_km": 792.7102017392737,
+      "top5_km": 561.5749796064923,
+      "seconds": 2.5
+    },
+    {
+      "id": "00439",
+      "scene": "street",
+      "environment": "street",
+      "country": "FI",
+      "camera_location": [
+        61.473663,
+        24.321437
+      ],
+      "candidates": [
+        {
+          "latitude": 64.6568374633789,
+          "longitude": 25.617586135864258,
+          "score": 0.038611218333244324,
+          "distance_km": 359.9038663430755
+        },
+        {
+          "latitude": 63.57142639160156,
+          "longitude": 26.991348266601562,
+          "score": 0.025268012657761574,
+          "distance_km": 270.4555204244634
+        },
+        {
+          "latitude": 63.08837127685547,
+          "longitude": 25.8610897064209,
+          "score": 0.022043567150831223,
+          "distance_km": 196.40065743633818
+        },
+        {
+          "latitude": 63.204193115234375,
+          "longitude": 25.92576026916504,
+          "score": 0.02157033421099186,
+          "distance_km": 209.4753637587202
+        },
+        {
+          "latitude": 63.1548957824707,
+          "longitude": 29.987869262695312,
+          "score": 0.019327891990542412,
+          "distance_km": 347.1623957059123
+        }
+      ],
+      "status": "ok",
+      "top1_km": 359.9038663430755,
+      "top5_km": 196.40065743633818,
+      "seconds": 2.5
+    },
+    {
+      "id": "00881",
+      "scene": "street",
+      "environment": "street",
+      "country": "DZ",
+      "camera_location": [
+        35.555123,
+        -0.462211
+      ],
+      "candidates": [
+        {
+          "latitude": 34.88438415527344,
+          "longitude": -1.3097809553146362,
+          "score": 0.11692947149276733,
+          "distance_km": 107.19318250841722
+        },
+        {
+          "latitude": 34.05379867553711,
+          "longitude": -5.526294231414795,
+          "score": 0.06555609405040741,
+          "distance_km": 491.50214051838856
+        },
+        {
+          "latitude": 34.05362319946289,
+          "longitude": -5.602941036224365,
+          "score": 0.05838436260819435,
+          "distance_km": 498.0942549814546
+        },
+        {
+          "latitude": 32.69829559326172,
+          "longitude": -5.849916934967041,
+          "score": 0.05104579031467438,
+          "distance_km": 588.7882517907851
+        },
+        {
+          "latitude": 33.90119552612305,
+          "longitude": -5.8282470703125,
+          "score": 0.04151434078812599,
+          "distance_km": 523.644397334852
+        }
+      ],
+      "status": "ok",
+      "top1_km": 107.19318250841722,
+      "top5_km": 107.19318250841722,
+      "seconds": 2.2
+    },
+    {
+      "id": "00812",
+      "scene": "street",
+      "environment": "street",
+      "country": "DZ",
+      "camera_location": [
+        36.700159,
+        2.993006
+      ],
+      "candidates": [
+        {
+          "latitude": 14.721759796142578,
+          "longitude": 120.860595703125,
+          "score": 0.0045157731510698795,
+          "distance_km": 11359.381495006146
+        },
+        {
+          "latitude": 14.854254722595215,
+          "longitude": 120.30154418945312,
+          "score": 0.004167908802628517,
+          "distance_km": 11305.60232574684
+        },
+        {
+          "latitude": 19.67152976989746,
+          "longitude": -71.24774932861328,
+          "score": 0.0038337663281708956,
+          "distance_km": 7342.416728428187
+        },
+        {
+          "latitude": 6.2327117919921875,
+          "longitude": 125.11727905273438,
+          "score": 0.00335164787247777,
+          "distance_km": 12346.586200019785
+        },
+        {
+          "latitude": 9.28707504272461,
+          "longitude": -83.83026885986328,
+          "score": 0.0032037997152656317,
+          "distance_km": 9110.769007320969
+        }
+      ],
+      "status": "ok",
+      "top1_km": 11359.381495006146,
+      "top5_km": 7342.416728428187,
+      "seconds": 2.2
+    },
+    {
+      "id": "00612",
+      "scene": "street",
+      "environment": "street",
+      "country": "FO",
+      "camera_location": [
+        62.221165,
+        -6.92249
+      ],
+      "candidates": [
+        {
+          "latitude": 56.932098388671875,
+          "longitude": -4.526882171630859,
+          "score": 0.05570242553949356,
+          "distance_km": 603.2828314697068
+        },
+        {
+          "latitude": 56.950965881347656,
+          "longitude": -4.493408203125,
+          "score": 0.05203180015087128,
+          "distance_km": 601.6524678325118
+        },
+        {
+          "latitude": 56.70747375488281,
+          "longitude": -4.853362083435059,
+          "score": 0.03815538063645363,
+          "distance_km": 624.056827863434
+        },
+        {
+          "latitude": 56.63349914550781,
+          "longitude": -4.7941670417785645,
+          "score": 0.03151419013738632,
+          "distance_km": 632.7847542726719
+        },
+        {
+          "latitude": 56.617332458496094,
+          "longitude": -4.763258934020996,
+          "score": 0.030863415449857712,
+          "distance_km": 634.8863554904169
+        }
+      ],
+      "status": "ok",
+      "top1_km": 603.2828314697068,
+      "top5_km": 601.6524678325118,
+      "seconds": 2.8
+    },
+    {
+      "id": "00433",
+      "scene": "street",
+      "environment": "street",
+      "country": "SE",
+      "camera_location": [
+        60.279201,
+        17.154845
+      ],
+      "candidates": [
+        {
+          "latitude": 47.58960723876953,
+          "longitude": 15.228508949279785,
+          "score": 0.007787914481014013,
+          "distance_km": 1416.4884086140676
+        },
+        {
+          "latitude": 37.24324417114258,
+          "longitude": -119.1918716430664,
+          "score": 0.005251456052064896,
+          "distance_km": 8463.23645964645
+        },
+        {
+          "latitude": 43.60099792480469,
+          "longitude": -122.0366439819336,
+          "score": 0.0051312935538589954,
+          "distance_km": 7884.036890779984
+        },
+        {
+          "latitude": 49.459197998046875,
+          "longitude": -120.4046630859375,
+          "score": 0.005049423314630985,
+          "distance_km": 7230.877454535869
+        },
+        {
+          "latitude": 38.654640197753906,
+          "longitude": -120.1483154296875,
+          "score": 0.005026582162827253,
+          "distance_km": 8345.61130517552
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1416.4884086140676,
+      "top5_km": 1416.4884086140676,
+      "seconds": 3.0
+    },
+    {
+      "id": "00879",
+      "scene": "street",
+      "environment": "street",
+      "country": "PT",
+      "camera_location": [
+        39.173276,
+        -7.679088
+      ],
+      "candidates": [
+        {
+          "latitude": 34.726165771484375,
+          "longitude": -120.135498046875,
+          "score": 0.0316174142062664,
+          "distance_km": 9263.94520921892
+        },
+        {
+          "latitude": 35.74165344238281,
+          "longitude": -120.6987533569336,
+          "score": 0.02248421125113964,
+          "distance_km": 9222.444100951525
+        },
+        {
+          "latitude": 35.7156982421875,
+          "longitude": -120.76383972167969,
+          "score": 0.01901673711836338,
+          "distance_km": 9228.673452761072
+        },
+        {
+          "latitude": 37.7142448425293,
+          "longitude": -121.66081237792969,
+          "score": 0.017240887507796288,
+          "distance_km": 9131.025836580235
+        },
+        {
+          "latitude": 36.180423736572266,
+          "longitude": -120.35316467285156,
+          "score": 0.01192261278629303,
+          "distance_km": 9166.19648888325
+        }
+      ],
+      "status": "ok",
+      "top1_km": 9263.94520921892,
+      "top5_km": 9131.025836580235,
+      "seconds": 3.4
+    },
+    {
+      "id": "00795",
+      "scene": "street",
+      "environment": "street",
+      "country": "RU",
+      "camera_location": [
+        48.174048,
+        40.557793
+      ],
+      "candidates": [
+        {
+          "latitude": 47.71900177001953,
+          "longitude": 40.220947265625,
+          "score": 0.032467275857925415,
+          "distance_km": 56.477109132180715
+        },
+        {
+          "latitude": 45.121665954589844,
+          "longitude": 33.52653884887695,
+          "score": 0.016884781420230865,
+          "distance_km": 634.6462915730422
+        },
+        {
+          "latitude": 47.60187911987305,
+          "longitude": 21.152585983276367,
+          "score": 0.01344933733344078,
+          "distance_km": 1444.5076036161438
+        },
+        {
+          "latitude": 57.66670608520508,
+          "longitude": 63.089847564697266,
+          "score": 0.01329120248556137,
+          "distance_km": 1828.860873462145
+        },
+        {
+          "latitude": 46.65250015258789,
+          "longitude": 27.737560272216797,
+          "score": 0.013183520175516605,
+          "distance_km": 978.1943307391199
+        }
+      ],
+      "status": "ok",
+      "top1_km": 56.477109132180715,
+      "top5_km": 56.477109132180715,
+      "seconds": 2.6
+    }
+  ]
+}

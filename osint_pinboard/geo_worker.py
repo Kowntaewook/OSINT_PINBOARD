@@ -6,6 +6,7 @@ import json
 import math
 import sys
 from contextlib import redirect_stdout
+from importlib.metadata import version
 
 
 def unique_candidates(points, scores, limit: int = 5) -> list[dict[str, float]]:
@@ -38,7 +39,7 @@ def main() -> int:
             model = GeoCLIP()
             points, scores = model.predict(sys.argv[1], top_k=min(100, len(model.gps_gallery)))
         candidates = unique_candidates(points, scores)
-        print(json.dumps({"candidates": candidates}))
+        print(json.dumps({"candidates": candidates, "model_version": version("geoclip")}))
         return 0
     except Exception as exc:  # subprocess boundary: report without a traceback or image path
         print(json.dumps({"error": f"{type(exc).__name__}: {exc}"}))

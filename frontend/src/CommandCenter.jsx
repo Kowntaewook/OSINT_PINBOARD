@@ -139,13 +139,14 @@ function LocationComparison({ photo, snapshot, onSelect }) {
   return <section className="cc-location-comparison" aria-label="Location evidence comparison">
     <div className="cc-section-head"><span>LOCATION EVIDENCE / {photo.display_name || photo.original_name}</span><b>{candidates.length} CANDIDATES</b></div>
     <p>Review order counts distinct signal types; it is not a location probability. Distances only show spatial separation. Wikipedia may point to a landmark rather than the camera.</p>
+    {comparison?.latest_model_status && comparison.latest_model_status !== 'ok' && <p>Latest GeoCLIP run: {comparison.latest_model_status}. Older model coordinates remain in the case for audit and are excluded from the current comparison.</p>}
     {!candidates.length ? <p>No saved location candidates to compare yet.</p> : <div className="cc-comparison-list">{candidates.map(item => {
       const location = snapshot.locations.find(loc => loc.id === item.location_id);
       if (!location) return null;
       const solar = item.solar_result;
       return <button key={item.location_id} className="cc-comparison-row" onClick={() => onSelect(location)}>
         <div className="cc-comparison-primary"><b>{String(item.review_order).padStart(2, '0')}</b><span><strong>{location.label || `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}`}</strong><small>{methodText[location.method]} · {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}</small></span><Status value={location.review_status}/><ArrowRight size={15}/></div>
-        <div className="cc-comparison-signals"><span>GPS {item.gps_distance_km == null ? location.method === 'exif' ? 'source coordinate' : '—' : `${item.gps_distance_km} km`}</span><span>GeoCLIP {item.model_distance_km == null ? location.method === 'geoclip' ? 'source alternative' : '—' : `${item.model_distance_km} km`}{item.model_score != null ? ` · score ${item.model_score.toFixed(3)}` : ''}</span><span>Shadow {solar ? solar.status.replaceAll('_', ' ') : item.solar_check_id ? 'not compared in latest check' : 'not checked'}</span></div>
+        <div className="cc-comparison-signals"><span>GPS {item.gps_distance_km == null ? location.method === 'exif' ? 'source coordinate' : '—' : `${item.gps_distance_km} km`}</span><span>GeoCLIP {item.model_distance_km == null ? item.source_types.includes('GeoCLIP') ? 'current alternative' : '—' : `${item.model_distance_km} km`}{item.model_score != null ? ` · score ${item.model_score.toFixed(3)}` : ''}</span><span>Shadow {solar ? solar.status.replaceAll('_', ' ') : item.solar_check_id ? 'not compared in latest check' : 'not checked'}</span></div>
         {item.source_types.length > 0 && <small className="cc-comparison-support">Signals: {item.source_types.join(' · ')}</small>}
         {item.source_review_status && <small className="cc-comparison-support">Visual source: {item.source_review_status}</small>}
         {item.source_concerns.length > 0 && <small className="cc-comparison-concerns">Review: {item.source_concerns.join(' · ')}</small>}
@@ -385,7 +386,7 @@ export default function CommandCenter() {
   const run = async (task, success, preferredId = caseId) => {
     if (demo) { setModal('connect'); return; }
     setBusy(true);
-    try { await task(); await load(token, preferredId); notify(success); } catch (error) { notify(error.message); } finally { setBusy(false); }
+    try { const result = await task(); await load(token, preferredId); notify(typeof success === 'function' ? success(result) : success); } catch (error) { notify(error.message); } finally { setBusy(false); }
   };
   const submit = async (kind, values) => {
     if (kind === 'connect') {
@@ -518,7 +519,7 @@ export default function CommandCenter() {
     } catch (error) { notify(error.message); }
     finally { setBusy(false); }
   };
-  const runPhoto = (action, photoId) => run(() => api(`/api/photos/${photoId}/${action}`, token, { method: 'POST' }), action === 'predict' ? 'Location candidates updated.' : action === 'inspect' ? 'Visual clues updated.' : action === 'clues/search' ? 'Place names checked.' : 'OCR analysis rerun.');
+  const runPhoto = (action, photoId) => run(() => api(`/api/photos/${photoId}/${action}`, token, { method: 'POST' }), result => action === 'predict' ? result.status === 'empty' ? 'GeoCLIP returned no candidates. Review other evidence.' : `${result.locations.length} unverified GeoCLIP candidates saved.` : action === 'inspect' ? 'Visual clues updated.' : action === 'clues/search' ? 'Place names checked.' : 'OCR analysis rerun.');
   const review = (kind, id, status) => {
     if (kind === 'match') {
       run(() => api(`/api/profile-matches/${id}`, token, { method: 'PATCH', body: jsonBody({ review_status: status }) }), 'Person–profile decision saved.');

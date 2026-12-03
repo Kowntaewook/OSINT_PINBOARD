@@ -32,7 +32,18 @@ def compare_photo_locations(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
         photo_id = photo["id"]
         locations = locations_by_photo[photo_id]
         gps = [loc for loc in locations if loc["method"] == "exif"]
-        model = [loc for loc in locations if loc["method"] == "geoclip"]
+        model_runs = [run for run in snapshot.get("runs", [])
+                      if run["subject_id"] == photo["entity_id"] and run["provider"] == "geoclip"]
+        latest_model_run = max(model_runs, key=lambda run: (run["started_at"], run["finished_at"], run["id"])) if model_runs else None
+        latest_batch = None
+        if latest_model_run and latest_model_run["status"] == "ok":
+            marker = "batch="
+            if marker in latest_model_run["message"]:
+                latest_batch = latest_model_run["message"].split(marker, 1)[1].split(";", 1)[0].strip()
+        model = [loc for loc in locations if loc["method"] == "geoclip" and
+                 (latest_model_run is None or (latest_model_run["status"] == "ok" and
+                  (latest_batch is None or loc["evidence"].get("prediction_batch_id") == latest_batch)))]
+        current_model_ids = {loc["id"] for loc in model}
         checks = checks_by_photo[photo_id]
         latest_check = max(checks, key=lambda item: (item["created_at"], item["id"])) if checks else None
         solar_results = {row["location_id"]: row for row in latest_check["results"]} if latest_check else {}
@@ -48,11 +59,12 @@ def compare_photo_locations(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
             source_types = set()
             if method == "exif":
                 source_types.add("EXIF GPS")
-            elif method == "geoclip":
+            elif method == "geoclip" and location["id"] in current_model_ids:
                 source_types.add("GeoCLIP")
             elif method in {"ocr_wikipedia", "visual_wikipedia"} and source_review not in {"rejected", "missing"}:
                 source_types.add("Wikipedia place clue")
-            if method != "exif" and gps_distance is not None and gps_distance <= 1:
+            if (method != "exif" and gps_distance is not None and gps_distance <= 1
+                    and (method != "geoclip" or location["id"] in current_model_ids)):
                 source_types.add("near EXIF GPS")
             if method != "geoclip" and model_distance is not None and model_distance <= 1:
                 source_types.add("near GeoCLIP alternative")
@@ -60,6 +72,8 @@ def compare_photo_locations(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
                 source_types.add("directional shadow check")
 
             concerns = []
+            if method == "geoclip" and location["id"] not in current_model_ids:
+                concerns.append("Superseded model run; retained for audit")
             if source_review in {"rejected", "missing"}:
                 concerns.append(f"Visual clue source {source_review}")
             if solar and solar["status"] in {"outside_tolerance", "sun_below_horizon"}:
@@ -74,7 +88,7 @@ def compare_photo_locations(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
                 "gps_distance_km": gps_distance, "model_distance_km": model_distance,
                 "solar_check_id": latest_check["id"] if latest_check else None,
                 "solar_result": solar, "solar_compared": solar is not None,
-                "model_score": location["score"] if method == "geoclip" else None,
+                "model_score": location["score"] if location["id"] in current_model_ids else None,
             })
         original_order = {loc["id"]: index for index, loc in enumerate(locations)}
         candidates.sort(key=lambda row: (-len(row["source_types"]), len(row["source_concerns"]),
@@ -82,5 +96,7 @@ def compare_photo_locations(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
         for rank, candidate in enumerate(candidates, 1):
             candidate["review_order"] = rank
         comparisons.append({"photo_id": photo_id, "candidates": candidates,
+                            "latest_model_run_id": latest_model_run["id"] if latest_model_run else None,
+                            "latest_model_status": latest_model_run["status"] if latest_model_run else None,
                             "latest_solar_check_id": latest_check["id"] if latest_check else None})
     return comparisons

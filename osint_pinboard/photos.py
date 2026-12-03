@@ -197,4 +197,12 @@ def predict_locations(path: Path) -> list[dict[str, float]]:
         raise RuntimeError("GeoCLIP returned invalid JSON") from exc
     if "error" in data:
         raise RuntimeError(data["error"])
-    return data["candidates"]
+    candidates = data["candidates"]
+    if not isinstance(candidates, list):
+        raise RuntimeError("GeoCLIP returned invalid candidates")
+    model_version = data.get("model_version")
+    if isinstance(model_version, str):
+        for candidate in candidates:
+            if isinstance(candidate, dict):
+                candidate["model_version"] = model_version
+    return candidates

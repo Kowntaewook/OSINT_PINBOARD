@@ -189,18 +189,21 @@ class Pinboard:
                                f"{type(exc).__name__}: {exc}", started)
             raise
         locations = []
-        for point in points[:5]:
+        batch_id = secrets.token_hex(12)
+        for rank, point in enumerate(points[:5], 1):
             score = point.get("score")
             locations.append(self.store.add_location(
                 photo_id, float(point["latitude"]), float(point["longitude"]),
                 method="geoclip", label="GeoCLIP candidate",
                 score=score if score is not None and 0 <= score <= 1 else None,
-                evidence={"model": "GeoCLIP", "raw_score": score, "note": "Ranking signal, not verified probability"},
+                evidence={"model": "GeoCLIP", "model_version": point.get("model_version", "unknown"),
+                          "prediction_batch_id": batch_id, "rank": rank,
+                          "photo_sha256": photo["sha256"], "raw_score": score,
+                          "note": "Ranking signal, not verified probability"},
             ))
         if locations:
             case_locations = self.store.snapshot(photo["case_id"])["locations"]
-            model_places = [place for place in case_locations
-                            if place["photo_id"] == photo_id and place["method"] == "geoclip"]
+            model_places = locations
             for clue in case_locations:
                 if (clue["photo_id"] == photo_id and clue["method"] in {"ocr_wikipedia", "visual_wikipedia"}
                         and clue["review_status"] == "unreviewed"):
@@ -208,9 +211,11 @@ class Pinboard:
                                 "nearest_model_candidate": _nearest_model_candidate(clue, model_places)}
                     if evidence != clue["evidence"]:
                         self.store.update_location_evidence(clue["id"], evidence)
-        self.store.add_run(photo["case_id"], photo["entity_id"], "geoclip", "ok",
-                           f"{len(locations)} candidates", started)
-        return {"photo_id": photo_id, "locations": locations}
+        status = "ok" if locations else "empty"
+        run = self.store.add_run(photo["case_id"], photo["entity_id"], "geoclip", status,
+                                 f"{len(locations)} candidates; batch={batch_id}", started)
+        return {"photo_id": photo_id, "status": status, "run_id": run["id"],
+                "locations": locations}
 
     def reanalyze_photo(self, photo_id: str) -> dict[str, Any]:
         photo = self.store.get_photo(photo_id)
@@ -311,7 +316,11 @@ class Pinboard:
         phrases = [phrase for phrase, _, _ in selected]
         previous = [place for place in case_snapshot["locations"]
                     if place["photo_id"] == photo_id]
-        model_places = [place for place in previous if place["method"] == "geoclip"]
+        comparison = next(item for item in compare_photo_locations(case_snapshot)
+                          if item["photo_id"] == photo_id)
+        current_model_ids = {item["location_id"] for item in comparison["candidates"]
+                             if "GeoCLIP" in item["source_types"]}
+        model_places = [place for place in previous if place["id"] in current_model_ids]
         seen = {place["evidence"].get("source_url") for place in previous
                 if place["method"] in {"ocr_wikipedia", "visual_wikipedia"}}
         locations: list[dict[str, Any]] = []

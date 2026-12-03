@@ -513,10 +513,12 @@ def test_geoclip_worker_keeps_dependency_messages_out_of_json(monkeypatch, capsy
     module = types.ModuleType("geoclip")
     module.GeoCLIP = FakeGeoCLIP
     monkeypatch.setitem(sys.modules, "geoclip", module)
+    monkeypatch.setattr(geo_worker, "version", lambda name: "test-version")
     monkeypatch.setattr(sys, "argv", ["geo_worker", "sample.jpg"])
     assert geo_worker.main() == 0
     captured = capsys.readouterr()
     assert json.loads(captured.out)["candidates"][0]["latitude"] == 48.8582
+    assert json.loads(captured.out)["model_version"] == "test-version"
     assert "No supported GPU" in captured.err
 
 
@@ -526,6 +528,27 @@ def test_predict_locations_accepts_old_worker_status_line(monkeypatch):
                                                     'No supported GPU was found.\n{"candidates": [{"latitude": 48.8, "longitude": 2.2, "score": 0.1}]}\n',
                                                     ""))
     assert predict_locations(Path("sample.jpg"))[0]["latitude"] == 48.8
+
+
+def test_photo_predictions_keep_batch_provenance_and_empty_run(api, monkeypatch):
+    client, app = api
+    case_id = client.post("/api/cases", json={"title": "Model provenance"}).json()["id"]
+    photo = client.post(f"/api/cases/{case_id}/photos",
+                        files={"file": ("street.jpg", jpeg(), "image/jpeg")}).json()
+    values = iter([[{"latitude": 48.8, "longitude": 2.2, "score": .5,
+                    "model_version": "1.3.0"}], []])
+    monkeypatch.setattr("osint_pinboard.service.predict_locations", lambda path: next(values))
+    first = app.state.board.predict_photo(photo["id"])
+    assert first["status"] == "ok"
+    evidence = first["locations"][0]["evidence"]
+    assert evidence["model_version"] == "1.3.0"
+    assert evidence["photo_sha256"] == photo["sha256"]
+    assert evidence["rank"] == 1
+    second = app.state.board.predict_photo(photo["id"])
+    assert second["status"] == "empty" and second["locations"] == []
+    comparison = app.state.board.snapshot(case_id)["location_comparisons"][0]
+    assert comparison["latest_model_status"] == "empty"
+    assert comparison["candidates"][0]["source_types"] == []
 
 
 def test_capabilities_check_configured_geoclip_python(monkeypatch):

@@ -382,7 +382,7 @@ def test_same_name_people_have_independent_profile_decisions(api, monkeypatch, t
         "value": "Alex Morgan", "type": "person", "sources": ["wikidata_people"]}).json()
     assert repeated["subject"]["id"] == name_query["id"]
     snapshot = client.get(f"/api/cases/{case_id}").json()
-    assert snapshot["schema_version"] == 4
+    assert snapshot["schema_version"] == 5
     assert len(snapshot["person_records"]) == 2
     assert {item["review_status"] for item in snapshot["profile_matches"]} == {"confirmed", "rejected"}
     assert next(item for item in snapshot["entities"] if item["id"] == profile["id"])["review_status"] == "unreviewed"
@@ -732,7 +732,7 @@ def test_visual_inspection_persists_clues_and_review_without_duplicates(api, mon
     assert repeated[1]["id"] == clue_id
     assert repeated[1]["review_status"] == "confirmed"
     snapshot = client.get(f"/api/cases/{case_id}").json()
-    assert snapshot["schema_version"] == 4
+    assert snapshot["schema_version"] == 5
     assert len(snapshot["visual_clues"]) == 2
     assert len([run for run in snapshot["runs"] if run["provider"] == "florence2"]) == 2
     assert main(["--data-dir", str(tmp_path), "visual", "review", clue_id, "rejected"]) == 0
@@ -1039,7 +1039,7 @@ def test_sourced_relationship_claims_distinguish_people_and_places(api, tmp_path
     assert client.patch(f"/api/relationship-claims/{works['id']}", json={
         "source_excerpt": "Another revision", "review_status": "confirmed"}).status_code == 422
     snapshot = client.get(f"/api/cases/{case_id}").json()
-    assert snapshot["schema_version"] == 4
+    assert snapshot["schema_version"] == 5
     assert len(snapshot["relationship_claims"]) == 2
     bundle = tmp_path / "relationships.zip"
     app.state.board.export_bundle(case_id, bundle)

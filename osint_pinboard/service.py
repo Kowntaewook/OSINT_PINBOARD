@@ -15,8 +15,10 @@ from . import __version__
 from .clues import distance_km, ocr_phrases, search_wikipedia_places
 from .db import Store, now
 from .photos import MAX_PHOTO_BYTES, analyze_photo, geoclip_available, image_type, predict_locations, validate_photo
+from .location_evidence import compare_photo_locations
 from .providers import PROVIDERS
 from .subjects import detect, normalize
+from .social import scan_bluesky_author
 from .types import LookupResult
 from .visual import inspect_visual, named_visual_phrase, vision_available
 
@@ -111,6 +113,25 @@ class Pinboard:
                                    f"{result.message}; {saved} saved", started)
                 results[name] = {"status": result.status, "message": result.message, "saved": saved}
         return {"subject": subject, "sources": {name: results[name] for name in names}}
+
+    def scan_social_posts(self, case_id: str, handle: str, query_term: str,
+                          limit: int = 50) -> dict[str, Any]:
+        self.store.require_case(case_id)
+        started = now()
+        try:
+            result = scan_bluesky_author(handle, query_term, limit)
+        except Exception as exc:
+            self.store.add_run(case_id, None, "bluesky_posts", "error",
+                               f"{type(exc).__name__}: {exc}", started)
+            raise
+        persisted = [self.store.add_social_suggestion(case_id, item) for item in result["suggestions"]]
+        saved = [item for item, _ in persisted]
+        added = sum(is_new for _, is_new in persisted)
+        status = "ok" if saved else "empty"
+        self.store.add_run(case_id, None, "bluesky_posts", status,
+                           f"{result['fetched']} feed items fetched; {result['scanned']} authored posts checked; {len(saved)} phrase matches; {added} new", started)
+        return {"handle": result["handle"], "fetched": result["fetched"], "scanned": result["scanned"],
+                "saved": added, "matched": len(saved), "suggestions": saved}
 
     def add_photo(self, case_id: str, filename: str, data: bytes) -> dict[str, Any]:
         self.store.require_case(case_id)
@@ -352,7 +373,9 @@ class Pinboard:
             (self.store.uploads / name).unlink(missing_ok=True)
 
     def snapshot(self, case_id: str) -> dict[str, Any]:
-        return {"schema_version": 4, "exported_at": now(), **self.store.snapshot(case_id)}
+        snapshot = self.store.snapshot(case_id)
+        return {"schema_version": 5, "exported_at": now(), **snapshot,
+                "location_comparisons": compare_photo_locations(snapshot)}
 
     def export_bundle(self, case_id: str, destination: Path) -> Path:
         snapshot = self.snapshot(case_id)

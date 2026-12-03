@@ -103,6 +103,16 @@ def parser() -> argparse.ArgumentParser:
     delete = claim.add_parser("delete")
     delete.add_argument("claim_id")
 
+    social = commands.add_parser("social", help="Scan bounded public posts for source suggestions").add_subparsers(dest="action", required=True)
+    scan = social.add_parser("scan")
+    scan.add_argument("case_id")
+    scan.add_argument("handle", help="Public Bluesky handle")
+    scan.add_argument("query_term", help="Phrase to match locally in the author's posts")
+    scan.add_argument("--limit", type=int, default=50)
+    review = social.add_parser("review")
+    review.add_argument("suggestion_id")
+    review.add_argument("status", choices=["unreviewed", "dismissed"])
+
     link = commands.add_parser("link", help="Link two entities in a case")
     link.add_argument("case_id")
     link.add_argument("source_id")
@@ -250,6 +260,11 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 board.store.delete_relationship_claim(args.claim_id)
                 result = {"ok": True}
+        elif args.command == "social":
+            if args.action == "scan":
+                result = board.scan_social_posts(args.case_id, args.handle, args.query_term, args.limit)
+            else:
+                result = board.store.set_social_suggestion_review(args.suggestion_id, args.status)
         elif args.command == "link":
             result = board.store.add_link(args.case_id, args.source_id, args.target_id, args.relation)
         elif args.command == "unlink":

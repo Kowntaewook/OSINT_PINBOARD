@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any, Iterator
 from urllib.parse import urlsplit
 
+from PIL import Image, ImageOps
+
 from .subjects import normalize
 from .solar import capture_instant, compare_shadow
 
@@ -148,9 +150,22 @@ class Store:
                     relation TEXT NOT NULL, source_excerpt TEXT NOT NULL, source_url TEXT NOT NULL,
                     source_date TEXT, review_status TEXT NOT NULL DEFAULT 'unreviewed',
                     captured_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                    source_suggestion_id TEXT REFERENCES social_suggestions(id) ON DELETE SET NULL,
+                    source_account_did TEXT, source_account_handle TEXT,
+                    account_identity_evidence TEXT,
                     CHECK ((target_person_id IS NULL) != (target_entity_id IS NULL))
                 );
                 CREATE INDEX IF NOT EXISTS relationship_claims_case ON relationship_claims(case_id);
+                CREATE TABLE IF NOT EXISTS social_suggestions (
+                    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+                    provider TEXT NOT NULL, account_handle TEXT NOT NULL, account_did TEXT NOT NULL,
+                    post_uri TEXT NOT NULL, post_url TEXT NOT NULL, query_term TEXT NOT NULL,
+                    excerpt TEXT NOT NULL, language_hint TEXT NOT NULL,
+                    published_at TEXT, captured_at TEXT NOT NULL,
+                    review_status TEXT NOT NULL DEFAULT 'unreviewed',
+                    UNIQUE(case_id, post_uri, query_term)
+                );
+                CREATE INDEX IF NOT EXISTS social_suggestions_case ON social_suggestions(case_id);
                 CREATE TABLE IF NOT EXISTS solar_checks (
                     id TEXT PRIMARY KEY, photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
                     captured_at TEXT NOT NULL, capture_time_source TEXT NOT NULL,
@@ -158,7 +173,7 @@ class Store:
                     object_height REAL NOT NULL, shadow_length REAL NOT NULL,
                     shadow_azimuth_deg REAL, direction_source TEXT,
                     tolerance_deg REAL NOT NULL, results TEXT NOT NULL,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL, annotation TEXT NOT NULL DEFAULT '{}'
                 );
                 CREATE INDEX IF NOT EXISTS solar_checks_photo ON solar_checks(photo_id);
                 """
@@ -168,6 +183,17 @@ class Store:
                 self.conn.execute("ALTER TABLE photos ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
             if "notes" not in photo_columns:
                 self.conn.execute("ALTER TABLE photos ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+            solar_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(solar_checks)")}
+            if "annotation" not in solar_columns:
+                self.conn.execute("ALTER TABLE solar_checks ADD COLUMN annotation TEXT NOT NULL DEFAULT '{}'")
+            claim_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(relationship_claims)")}
+            for column, definition in (
+                ("source_suggestion_id", "TEXT REFERENCES social_suggestions(id) ON DELETE SET NULL"),
+                ("source_account_did", "TEXT"), ("source_account_handle", "TEXT"),
+                ("account_identity_evidence", "TEXT"),
+            ):
+                if column not in claim_columns:
+                    self.conn.execute(f"ALTER TABLE relationship_claims ADD COLUMN {column} {definition}")
             self.conn.commit()
             for path in (database, Path(f"{database}-wal"), Path(f"{database}-shm")):
                 if path.exists():
@@ -466,7 +492,9 @@ class Store:
                                source_excerpt: str, source_url: str,
                                target_person_id: str | None = None,
                                target_entity_id: str | None = None,
-                               source_date: str | None = None) -> dict[str, Any]:
+                               source_date: str | None = None,
+                               source_suggestion_id: str | None = None,
+                               account_identity_evidence: str | None = None) -> dict[str, Any]:
         person = self.get_person_record(source_person_id)
         if not person:
             raise KeyError("Person record not found")
@@ -496,6 +524,19 @@ class Store:
         url = self._match_source_url(source_url)
         if not url:
             raise ValueError("A public source URL is required")
+        suggestion = None
+        identity_basis = None
+        if source_suggestion_id:
+            suggestion = self.get_social_suggestion(source_suggestion_id)
+            if not suggestion or suggestion["case_id"] != person["case_id"]:
+                raise KeyError("Social source suggestion not found in this case")
+            if suggestion["post_url"] != url or excerpt not in suggestion["excerpt"]:
+                raise ValueError("Claim excerpt and URL must come from the selected public post")
+            identity_basis = (account_identity_evidence or "").strip()
+            if not 10 <= len(identity_basis) <= 1000:
+                raise ValueError("Explain the evidence connecting the post account to this person (10–1000 characters)")
+        elif account_identity_evidence:
+            raise ValueError("Account identity evidence requires a selected social source suggestion")
         published = self._source_date(source_date)
         claim_id, timestamp = new_id(), now()
         with self.transaction() as db:
@@ -504,9 +545,11 @@ class Store:
                                   (source_person_id, target_person_id, target_entity_id, relation, url)).fetchone()
             if existing:
                 raise ValueError("This source is already linked to that relationship; edit the existing claim")
-            db.execute("INSERT INTO relationship_claims VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            db.execute("INSERT INTO relationship_claims (id,case_id,source_person_id,target_person_id,target_entity_id,relation,source_excerpt,source_url,source_date,review_status,captured_at,updated_at,source_suggestion_id,source_account_did,source_account_handle,account_identity_evidence) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                        (claim_id, person["case_id"], source_person_id, target_person_id, target_entity_id,
-                        relation, excerpt, url, published, "unreviewed", timestamp, timestamp))
+                        relation, excerpt, url, published, "unreviewed", timestamp, timestamp,
+                        source_suggestion_id, suggestion["account_did"] if suggestion else None,
+                        suggestion["account_handle"] if suggestion else None, identity_basis))
         self.touch(person["case_id"])
         return self.get_relationship_claim(claim_id)  # type: ignore[return-value]
 
@@ -524,6 +567,10 @@ class Store:
         url = self._match_source_url(source_url) if source_url is not None else claim["source_url"]
         if not url:
             raise ValueError("A public source URL is required")
+        if claim.get("source_suggestion_id"):
+            suggestion = self.get_social_suggestion(claim["source_suggestion_id"])
+            if suggestion and (url != suggestion["post_url"] or excerpt not in suggestion["excerpt"]):
+                raise ValueError("A social claim must retain an exact excerpt and its original post URL")
         published = self._source_date(source_date) if source_date is not None else claim["source_date"]
         evidence_changed = (excerpt, url, published) != (
             claim["source_excerpt"], claim["source_url"], claim["source_date"])
@@ -552,15 +599,54 @@ class Store:
             db.execute("DELETE FROM relationship_claims WHERE id=?", (claim_id,))
         self.touch(claim["case_id"])
 
+    def add_social_suggestion(self, case_id: str, suggestion: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        self.require_case(case_id)
+        excerpt = suggestion["excerpt"].strip()
+        query_term = suggestion["query_term"].strip()
+        if not excerpt or len(excerpt) > 2000 or not 2 <= len(query_term) <= 120:
+            raise ValueError("Social suggestion needs a short query and source excerpt")
+        url = self._match_source_url(suggestion["post_url"])
+        if not url or urlsplit(url).hostname != "bsky.app":
+            raise ValueError("Social suggestion must link to a public Bluesky post")
+        suggestion_id, timestamp = new_id(), now()
+        with self.transaction() as db:
+            inserted = db.execute("INSERT OR IGNORE INTO social_suggestions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (suggestion_id, case_id, "bluesky", suggestion["account_handle"],
+                        suggestion["account_did"], suggestion["post_uri"], url, query_term,
+                        excerpt, suggestion["language_hint"], suggestion.get("published_at"),
+                        timestamp, "unreviewed"))
+            row = db.execute("SELECT * FROM social_suggestions WHERE case_id=? AND post_uri=? AND query_term=?",
+                             (case_id, suggestion["post_uri"], query_term)).fetchone()
+        if inserted.rowcount:
+            self.touch(case_id)
+        return dict(row), bool(inserted.rowcount)
+
+    def get_social_suggestion(self, suggestion_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM social_suggestions WHERE id=?", (suggestion_id,)).fetchone()
+        return dict(row) if row else None
+
+    def set_social_suggestion_review(self, suggestion_id: str, status: str) -> dict[str, Any]:
+        if status not in {"unreviewed", "dismissed"}:
+            raise ValueError("Social suggestion can be unreviewed or dismissed")
+        suggestion = self.get_social_suggestion(suggestion_id)
+        if not suggestion:
+            raise KeyError("Social suggestion not found")
+        with self.transaction() as db:
+            db.execute("UPDATE social_suggestions SET review_status=? WHERE id=?", (status, suggestion_id))
+        self.touch(suggestion["case_id"])
+        return self.get_social_suggestion(suggestion_id)  # type: ignore[return-value]
+
     def get_solar_check(self, check_id: str) -> dict[str, Any] | None:
         with self.lock:
             row = self.conn.execute("SELECT * FROM solar_checks WHERE id=?", (check_id,)).fetchone()
-        return decode(row, "results")
+        return decode(row, "results", "annotation")
 
     def add_solar_check(self, photo_id: str, captured_at: str, capture_time_source: str,
                         object_height: float, shadow_length: float,
                         time_uncertainty_minutes: int = 0, shadow_azimuth_deg: float | None = None,
-                        direction_source: str | None = None, tolerance_deg: float = 10) -> dict[str, Any]:
+                        direction_source: str | None = None, tolerance_deg: float = 10,
+                        annotation: dict[str, Any] | None = None) -> dict[str, Any]:
         photo = self.get_photo(photo_id)
         if not photo:
             raise KeyError("Photo not found")
@@ -582,6 +668,33 @@ class Store:
         direction_source = direction_source.strip() if direction_source else None
         if direction_source and len(direction_source) > 500:
             raise ValueError("Direction source must be at most 500 characters")
+        saved_annotation: dict[str, Any] = {}
+        if annotation:
+            points = annotation.get("points") if isinstance(annotation, dict) else None
+            if not isinstance(points, dict) or set(points) != {"top", "base", "tip"}:
+                raise ValueError("Mark the object top, object base, and shadow tip")
+            normalized = {}
+            for name in ("top", "base", "tip"):
+                point = points[name]
+                if not isinstance(point, dict) or set(point) != {"x", "y"}:
+                    raise ValueError("Each shadow point needs x and y coordinates")
+                x, y = point["x"], point["y"]
+                if any(type(value) not in (float, int) or not math.isfinite(value) or not 0 <= value <= 1 for value in (x, y)):
+                    raise ValueError("Shadow points must be normalized image coordinates between 0 and 1")
+                normalized[name] = {"x": float(x), "y": float(y)}
+            with Image.open(self.uploads / photo["stored_name"]) as original:
+                oriented = ImageOps.exif_transpose(original)
+                width, height = oriented.size
+            pixel_distance = lambda first, second: round(math.hypot(
+                (normalized[first]["x"] - normalized[second]["x"]) * width,
+                (normalized[first]["y"] - normalized[second]["y"]) * height), 2)
+            height_px = pixel_distance("top", "base")
+            shadow_px = pixel_distance("base", "tip")
+            if height_px < 1 or shadow_px < 1:
+                raise ValueError("Object and shadow marks must each be at least one pixel apart")
+            saved_annotation = {"coordinate_system": "exif_transposed_normalized", "image_width": width,
+                                "image_height": height, "points": normalized,
+                                "object_height_px": height_px, "shadow_length_px": shadow_px}
         with self.lock:
             rows = self.conn.execute("SELECT id, latitude, longitude FROM locations WHERE photo_id=? ORDER BY created_at, id",
                                      (photo_id,)).fetchall()
@@ -593,10 +706,10 @@ class Store:
         results = [compare_shadow(check, dict(row)) for row in rows]
         check_id, timestamp = new_id(), now()
         with self.transaction() as db:
-            db.execute("INSERT INTO solar_checks VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            db.execute("INSERT INTO solar_checks (id,photo_id,captured_at,capture_time_source,time_uncertainty_minutes,object_height,shadow_length,shadow_azimuth_deg,direction_source,tolerance_deg,results,created_at,annotation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                        (check_id, photo_id, instant.isoformat(), source, time_uncertainty_minutes,
                         object_height, shadow_length, shadow_azimuth_deg, direction_source,
-                        tolerance_deg, json.dumps(results), timestamp))
+                        tolerance_deg, json.dumps(results), timestamp, json.dumps(saved_annotation)))
         self.touch(photo["case_id"])
         return self.get_solar_check(check_id)  # type: ignore[return-value]
 
@@ -800,8 +913,9 @@ class Store:
             "profile_matches": ("SELECT m.* FROM profile_matches m JOIN person_records p ON p.id=m.person_id "
                                 "WHERE p.case_id=? ORDER BY m.created_at, m.id", (case_id,), ()),
             "relationship_claims": ("SELECT * FROM relationship_claims WHERE case_id=? ORDER BY captured_at, id", (case_id,), ()),
+            "social_suggestions": ("SELECT * FROM social_suggestions WHERE case_id=? ORDER BY captured_at, id", (case_id,), ()),
             "solar_checks": ("SELECT s.* FROM solar_checks s JOIN photos p ON p.id=s.photo_id "
-                             "WHERE p.case_id=? ORDER BY s.created_at, s.id", (case_id,), ("results",)),
+                             "WHERE p.case_id=? ORDER BY s.created_at, s.id", (case_id,), ("results", "annotation")),
         }
         result: dict[str, Any] = {"case": case}
         with self.lock:

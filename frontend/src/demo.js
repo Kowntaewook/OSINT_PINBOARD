@@ -19,7 +19,13 @@ export const demoSnapshot = {
   person_records: [],
   profile_matches: [],
   relationship_claims: [],
+  social_suggestions: [],
   solar_checks: [],
+  location_comparisons: [{ photo_id: 'demo-photo', latest_solar_check_id: null, candidates: [
+    { location_id: 'loc-2', review_order: 1, source_types: ['GeoCLIP'], source_concerns: [], source_review_status: null, gps_distance_km: null, model_distance_km: 0, solar_check_id: null, solar_result: null, solar_compared: false, model_score: 0.42 },
+    { location_id: 'loc-1', review_order: 2, source_types: ['Wikipedia place clue'], source_concerns: ['More than 25 km from every GeoCLIP alternative'], source_review_status: null, gps_distance_km: null, model_distance_km: 325.111, solar_check_id: null, solar_result: null, solar_compared: false, model_score: null },
+    { location_id: 'loc-3', review_order: 3, source_types: [], source_concerns: ['More than 25 km from every GeoCLIP alternative'], source_review_status: null, gps_distance_km: null, model_distance_km: 588.214, solar_check_id: null, solar_result: null, solar_compared: false, model_score: null },
+  ] }],
   photos: [{ id: 'demo-photo', entity_id: 'photo-entity', original_name: 'street-photo-01.jpg', mime: 'image/jpeg', size: 1840234, metadata: { Make: 'Demo camera' }, ocr_text: 'CENTRAL STATION', ocr_status: 'ok', created_at: created }],
   visual_clues: [
     { id: 'clue-1', photo_id: 'demo-photo', kind: 'storefront_sign', label: 'CENTRAL STATION', bbox: [120, 80, 380, 160], review_status: 'unreviewed', evidence: { model: 'illustrative' }, created_at: created },

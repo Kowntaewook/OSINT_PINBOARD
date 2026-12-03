@@ -1,0 +1,138 @@
+[
+  {
+    "id": "finland_forest",
+    "scene": "forest",
+    "region": "Europe",
+    "title": "File:Forest Scene.jpg",
+    "page_url": "https://commons.wikimedia.org/wiki/File:Forest_Scene.jpg",
+    "license": "CC BY 2.0",
+    "coord_type": "camera",
+    "latitude": 61.236511,
+    "longitude": 25.682069,
+    "width": 738,
+    "height": 1134,
+    "source_sha256": "3fc0a2dcff8f8df6fb971247a509b6286210f3c9960dcbfbb6a27a0603bc867d",
+    "input_sha256": "bc53dee964e5adf6d39556d7332d50a454af87619a2690741b2f834637c04e02",
+    "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/0/06/Forest_Scene.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "environment": "natural",
+    "visual_truth": {
+      "text_present": false,
+      "building_present": false,
+      "expected_texts": []
+    }
+  },
+  {
+    "id": "nigeria_dry_mountain",
+    "scene": "mountain",
+    "region": "Africa",
+    "title": "File:Mountain landscape in Dry season.jpg",
+    "page_url": "https://commons.wikimedia.org/wiki/File:Mountain_landscape_in_Dry_season.jpg",
+    "license": "CC BY-SA 4.0",
+    "coord_type": "camera",
+    "latitude": 10.156667,
+    "longitude": 9.873611,
+    "width": 960,
+    "height": 720,
+    "source_sha256": "b5994da0612c6c88f38b9732c22c87d8148b486040e4d09c72ad300c1b1b15f2",
+    "input_sha256": "e20fdb815e2aaa7742f1ec3b28a80f952d6302e26d0f8a8b4567bfba3327a336",
+    "thumbnail_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9a/Mountain_landscape_in_Dry_season.jpg/960px-Mountain_landscape_in_Dry_season.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "environment": "natural",
+    "visual_truth": {
+      "text_present": false,
+      "building_present": false,
+      "expected_texts": []
+    }
+  },
+  {
+    "id": "singapore_night_street",
+    "scene": "night_street",
+    "region": "Asia",
+    "title": "File:Late night street.jpg",
+    "page_url": "https://commons.wikimedia.org/wiki/File:Late_night_street.jpg",
+    "license": "CC BY-SA 4.0",
+    "coord_type": "camera",
+    "latitude": 1.314837,
+    "longitude": 103.891525,
+    "width": 960,
+    "height": 1325,
+    "source_sha256": "d779c1cd36f8df128b35eb06effbddf95d37ef3d68044b49fcd6289f2b7ba5e3",
+    "input_sha256": "2d6e15a133f49afe04755e4054ad05d1a58f216e111d58d7ce7e638b720fc435",
+    "thumbnail_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/Late_night_street.jpg/960px-Late_night_street.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "environment": "night",
+    "visual_truth": {
+      "text_present": true,
+      "building_present": true,
+      "expected_texts": [
+        "LONGEST POWE"
+      ],
+      "correction_note": "Post-result human review on 2026-12-03: image visibly reads LONGEST POWE…; initial label LONGEST POINT was a transcription error. Exact-string score is post hoc."
+    }
+  },
+  {
+    "id": "dublin_interior",
+    "scene": "interior",
+    "region": "Europe",
+    "title": "File:Building Interior - geograph.org.uk - 7082525.jpg",
+    "page_url": "https://commons.wikimedia.org/wiki/File:Building_Interior_-_geograph.org.uk_-_7082525.jpg",
+    "license": "CC BY-SA 2.0",
+    "coord_type": "camera",
+    "latitude": 53.348418,
+    "longitude": -6.252856,
+    "width": 600,
+    "height": 800,
+    "source_sha256": "dba38f9525ce559bb0286160f5c1dfc2db465c43e37f8ee4b0f948981338e013",
+    "input_sha256": "2bf254faff122f6fd3f83044df395330a002003a2ffc5ae65203a04ec0e547ea",
+    "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/c/ce/Building_Interior_-_geograph.org.uk_-_7082525.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "environment": "indoor",
+    "visual_truth": {
+      "text_present": null,
+      "building_present": null,
+      "expected_texts": [],
+      "correction_note": "Post-result definition review on 2026-12-03: interior architectural elements are outside this coarse building-object presence metric."
+    }
+  },
+  {
+    "id": "minnesota_snow",
+    "scene": "snow",
+    "region": "North America",
+    "title": "File:Snowy Landscape in Minnesota.jpg",
+    "page_url": "https://commons.wikimedia.org/wiki/File:Snowy_Landscape_in_Minnesota.jpg",
+    "license": "CC BY-SA 3.0",
+    "coord_type": "camera",
+    "latitude": 44.971833,
+    "longitude": -93.548333,
+    "width": 960,
+    "height": 720,
+    "source_sha256": "b62ceb3d518919edc5fb50d5ac32eb3a986181d2cd2675a659b578e149f5ad90",
+    "input_sha256": "1c2cdf251fa9e1b03f21138ffdfe7a4cfb3178096faf1620ff73ed1448c2e9f9",
+    "thumbnail_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Snowy_Landscape_in_Minnesota.jpg/960px-Snowy_Landscape_in_Minnesota.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "environment": "natural",
+    "visual_truth": {
+      "text_present": false,
+      "building_present": false,
+      "expected_texts": []
+    }
+  },
+  {
+    "id": "utah_desert",
+    "scene": "desert",
+    "region": "North America",
+    "title": "File:20200807 202406 Panoramic photo of a Utah desert landscape near sunset 2020-08-07.jpg",
+    "page_url": "https://commons.wikimedia.org/wiki/File:20200807_202406_Panoramic_photo_of_a_Utah_desert_landscape_near_sunset_2020-08-07.jpg",
+    "license": "CC BY 4.0",
+    "coord_type": "camera",
+    "latitude": 40.0351,
+    "longitude": -112.7832,
+    "width": 960,
+    "height": 468,
+    "source_sha256": "2329fd8adea534218631508b9396724f79cd0c4b2c86b52df795e85774b8e735",
+    "input_sha256": "177577325f56e2c41b4cb68f112567b38fdb9c829810221eecd0b56992091923",
+    "thumbnail_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/df/20200807_202406_Panoramic_photo_of_a_Utah_desert_landscape_near_sunset_2020-08-07.jpg/960px-20200807_202406_Panoramic_photo_of_a_Utah_desert_landscape_near_sunset_2020-08-07.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "environment": "natural",
+    "visual_truth": {
+      "text_present": false,
+      "building_present": false,
+      "expected_texts": []
+    }
+  }
+]

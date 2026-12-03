@@ -57,3 +57,29 @@ HF_HUB_OFFLINE=1 python scripts/evaluate_geoclip.py --download --output docs/geo
 ```
 
 모델 가중치가 아직 캐시에 없으면 `HF_HUB_OFFLINE=1`을 빼고 실행합니다. 다운로드된 이미지는 기본적으로 `/tmp/osint-geoclip-benchmark/`에 남으며, `--image-dir`로 다른 임시 위치를 지정할 수 있습니다. 썸네일 원본과 EXIF 제거 후 입력 이미지의 SHA-256을 검사하므로 Pillow/libjpeg 버전이 다르면 입력 재인코딩 단계에서 중단될 수 있습니다. 어떤 사진이든 오류가 나면 기존 결과 파일을 덮지 않고 `.failed.json`에 부분 결과를 저장하며 실패 코드로 종료합니다.
+
+## 독립 장면 유형 확인: 새 사진 6장
+
+위의 10장 파일과 분리해, 추론 전에 자연 풍경 4장·야간 거리 1장·실내 1장을 선정하고 촬영 좌표와 입력 이미지 SHA-256을 [고정 매니페스트](geoclip-holdout-manifest.json)에 기록했습니다. Wikimedia Commons의 **Camera location**을 정답으로 사용하고, 사진은 GPS/EXIF를 제거한 JPEG로 입력했습니다. Florence-2 평가를 위한 글자·건물 존재 여부도 모델 결과를 보기 전에 사람이 사진을 보고 기록했습니다. 실내 사진의 글자 존재 여부는 애매해 평가에서 제외했습니다. 두 모델 모두 설치된 실제 가중치로 6장에 추론했으며 오류 없이 끝났습니다. [GeoCLIP 원시 결과](geoclip-holdout-results.json), [Florence-2 원시 결과](florence-holdout-results.json)를 별도로 보존합니다. **최종 검토에서 싱가포르 간판의 수기 전사가 틀렸고 실내 홀의 건물 검출 범주가 모호함을 확인해 두 라벨을 사후 정정했습니다.** 아래 Florence-2의 정확 문자열 지표와 건물 지표는 그 정정 후 집계이며 사전 고정 지표로 해석하면 안 됩니다. 원시 모델 출력은 바꾸지 않았습니다.
+
+| 장면 | 사진 | GeoCLIP 1순위 거리 | 상위 5개 최소 거리 |
+| --- | --- | ---: | ---: |
+| 자연 | [핀란드 숲](https://commons.wikimedia.org/wiki/File:Forest_Scene.jpg) | 1,567.512 km | 1,391.630 km |
+| 자연 | [나이지리아 산](https://commons.wikimedia.org/wiki/File:Mountain_landscape_in_Dry_season.jpg) | 2,952.615 km | 229.373 km |
+| 야간 | [싱가포르 거리](https://commons.wikimedia.org/wiki/File:Late_night_street.jpg) | 314.433 km | 16.015 km |
+| 실내 | [더블린 실내](https://commons.wikimedia.org/wiki/File:Building_Interior_-_geograph.org.uk_-_7082525.jpg) | 462.193 km | 462.176 km |
+| 자연 | [미네소타 설경](https://commons.wikimedia.org/wiki/File:Snowy_Landscape_in_Minnesota.jpg) | 7,420.774 km | 6,636.270 km |
+| 자연 | [유타 사막](https://commons.wikimedia.org/wiki/File:20200807_202406_Panoramic_photo_of_a_Utah_desert_landscape_near_sunset_2020-08-07.jpg) | 553.599 km | 433.711 km |
+
+이 6장에서 GeoCLIP 1순위가 25 km 이내인 경우는 **0/6**, 상위 5개 중 가까운 후보가 25 km 이내인 경우는 **1/6**입니다. 1순위 거리 중앙값은 **1,060.555 km**, 상위 5개 최소 거리 중앙값은 **447.944 km**였습니다. 1순위의 90백분위 최근접 순위 값은 **7,420.774 km**입니다. 앞의 건물·거리 중심 10장 결과가 자연 풍경에도 이어지지 않는다는 신호입니다. 매우 작은 편의 표본이므로 전체 정확도 추정치는 아닙니다.
+
+Florence-2의 **이미지 단위** 글자 존재 판정은 평가 가능한 5장 중 **3장**이 사람의 표기와 같았습니다. 글자가 없는 것으로 표기한 숲·설경에 글자 후보를 만들어낸 **거짓 양성 2건**이 있습니다. 외부 건물·건물 객체를 평가 가능한 5장의 건물 존재 판정은 **5/5**였고, 범주가 모호한 실내 홀은 제외했습니다. 싱가포르 사진은 화면에 보이는 `LONGEST POWE…`를 `LONGEST POINT`로 잘못 옮긴 사실을 뒤늦게 발견했습니다. 사후 수정한 가시 문구 `LONGEST POWE`는 Florence-2가 한 영역에서 정확히 반환해 **1/1**입니다. 이 1/1은 사후 정정한 단일 문구의 결과이며 독립적인 OCR 정확도 추정치가 아닙니다. 이 평가는 글자/건물이 있는지의 거친 판단이고, 경계 상자나 모든 문자의 OCR 정확도 평가는 아닙니다. 위치 후보와 시각 단서는 계속 사람의 출처 검토가 필요합니다.
+
+로컬 입력 사진이 `/tmp/osint-geoclip-holdout/`에 있을 때 같은 해시를 확인하며 재실행하려면:
+
+```bash
+HF_HUB_OFFLINE=1 PYTHONPATH=. python scripts/evaluate_geoclip.py --manifest docs/geoclip-holdout-manifest.json --image-dir /tmp/osint-geoclip-holdout --output docs/geoclip-holdout-results.json
+HF_HUB_OFFLINE=1 PYTHONPATH=. python scripts/evaluate_visual.py --manifest docs/geoclip-holdout-manifest.json --image-dir /tmp/osint-geoclip-holdout --output docs/florence-holdout-results.json
+```
+
+입력 사진은 저장소에 포함하지 않았습니다. 직접 다운로드하려면 첫 명령에 `--download`를 추가할 수 있고, 다운로드 중 Wikimedia Commons 서버에 요청이 발생합니다. 이미지 재인코딩 환경이 달라져 해시가 달라지면 평가를 중단합니다.

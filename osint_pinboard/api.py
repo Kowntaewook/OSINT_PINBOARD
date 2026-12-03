@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import hmac
+import io
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
+from PIL import Image, ImageOps
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
@@ -64,6 +66,8 @@ class RelationshipClaimIn(BaseModel):
     source_excerpt: str
     source_url: str
     source_date: str | None = None
+    source_suggestion_id: str | None = None
+    account_identity_evidence: str | None = None
 
 
 class RelationshipClaimPatch(BaseModel):
@@ -71,6 +75,16 @@ class RelationshipClaimPatch(BaseModel):
     source_excerpt: str | None = None
     source_url: str | None = None
     source_date: str | None = None
+
+
+class SocialScanIn(BaseModel):
+    handle: str
+    query_term: str
+    limit: int = 50
+
+
+class SocialSuggestionReviewIn(BaseModel):
+    status: str
 
 
 class SolarCheckIn(BaseModel):
@@ -82,6 +96,7 @@ class SolarCheckIn(BaseModel):
     shadow_azimuth_deg: float | None = None
     direction_source: str | None = None
     tolerance_deg: float = 10
+    annotation: dict[str, Any] | None = None
 
 
 class EntityIn(BaseModel):
@@ -221,7 +236,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @app.post("/api/people/{person_id}/relationship-claims", dependencies=protected, status_code=201)
     def add_relationship_claim(person_id: str, body: RelationshipClaimIn):
         return board.store.add_relationship_claim(person_id, body.relation, body.source_excerpt,
-            body.source_url, body.target_person_id, body.target_entity_id, body.source_date)
+            body.source_url, body.target_person_id, body.target_entity_id, body.source_date,
+            body.source_suggestion_id, body.account_identity_evidence)
 
     @app.patch("/api/relationship-claims/{claim_id}", dependencies=protected)
     def update_relationship_claim(claim_id: str, body: RelationshipClaimPatch):
@@ -232,6 +248,14 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def delete_relationship_claim(claim_id: str):
         board.store.delete_relationship_claim(claim_id)
         return {"ok": True}
+
+    @app.post("/api/cases/{case_id}/social/scan", dependencies=protected)
+    def scan_social_posts(case_id: str, body: SocialScanIn):
+        return board.scan_social_posts(case_id, body.handle, body.query_term, body.limit)
+
+    @app.patch("/api/social-suggestions/{suggestion_id}/review", dependencies=protected)
+    def review_social_suggestion(suggestion_id: str, body: SocialSuggestionReviewIn):
+        return board.store.set_social_suggestion_review(suggestion_id, body.status)
 
     @app.post("/api/cases/{case_id}/entities", dependencies=protected, status_code=201)
     def add_entity(case_id: str, body: EntityIn):
@@ -292,6 +316,16 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         return FileResponse(board.photo_path(photo_id), media_type=photo["mime"],
                             filename=photo["original_name"])
 
+    @app.get("/api/photos/{photo_id}/oriented-image", dependencies=protected)
+    def oriented_photo(photo_id: str):
+        if not board.store.get_photo(photo_id):
+            raise KeyError("Photo not found")
+        with Image.open(board.photo_path(photo_id)) as original:
+            oriented = ImageOps.exif_transpose(original).convert("RGB")
+            output = io.BytesIO()
+            oriented.save(output, format="JPEG", quality=85)
+        return Response(output.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
     @app.delete("/api/photos/{photo_id}", dependencies=protected)
     def delete_photo(photo_id: str):
         board.delete_photo(photo_id)
@@ -334,7 +368,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def add_solar_check(photo_id: str, body: SolarCheckIn):
         return board.store.add_solar_check(photo_id, body.captured_at, body.capture_time_source,
             body.object_height, body.shadow_length, body.time_uncertainty_minutes,
-            body.shadow_azimuth_deg, body.direction_source, body.tolerance_deg)
+            body.shadow_azimuth_deg, body.direction_source, body.tolerance_deg, body.annotation)
 
     @app.delete("/api/solar-checks/{check_id}", dependencies=protected)
     def delete_solar_check(check_id: str):

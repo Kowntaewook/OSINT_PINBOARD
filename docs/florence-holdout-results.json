@@ -1,0 +1,141 @@
+{
+  "protocol": "Pinned EXIF-stripped images; manually annotated image-level text/building presence and exact visible string(s)",
+  "model": "florence-community/Florence-2-base-ft",
+  "versions": {
+    "torch": "2.7.0",
+    "transformers": "4.57.6",
+    "Pillow": "13.0.0"
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "summary": {
+    "total": 6,
+    "ok": 6,
+    "error": 0,
+    "text_presence_evaluable": 5,
+    "text_presence_correct": 3,
+    "false_text_on_negative": 2,
+    "expected_strings": 1,
+    "expected_string_hits": 1,
+    "building_presence_correct": 5,
+    "building_presence_evaluable": 5
+  },
+  "samples": [
+    {
+      "id": "finland_forest",
+      "scene": "forest",
+      "environment": "natural",
+      "text_expected": false,
+      "expected_texts": [],
+      "building_expected": false,
+      "status": "ok",
+      "model_revision": "0b03b6f15a4a211370fb204aee4e7dd48887ea37",
+      "text_clues": [
+        "COURTESY OF THE WOODS"
+      ],
+      "building_clues": [],
+      "text_detected": true,
+      "building_detected": false,
+      "expected_text_hits": [],
+      "seconds": 32.8
+    },
+    {
+      "id": "nigeria_dry_mountain",
+      "scene": "mountain",
+      "environment": "natural",
+      "text_expected": false,
+      "expected_texts": [],
+      "building_expected": false,
+      "status": "ok",
+      "model_revision": "0b03b6f15a4a211370fb204aee4e7dd48887ea37",
+      "text_clues": [],
+      "building_clues": [],
+      "text_detected": false,
+      "building_detected": false,
+      "expected_text_hits": [],
+      "seconds": 32.5
+    },
+    {
+      "id": "singapore_night_street",
+      "scene": "night_street",
+      "environment": "night",
+      "text_expected": true,
+      "expected_texts": [
+        "LONGEST POWE"
+      ],
+      "building_expected": true,
+      "status": "ok",
+      "model_revision": "0b03b6f15a4a211370fb204aee4e7dd48887ea37",
+      "text_clues": [
+        "LONGEST POWE",
+        "LONEST",
+        "SJY ESSIC"
+      ],
+      "building_clues": [
+        "The buildings",
+        "The buildings"
+      ],
+      "text_detected": true,
+      "building_detected": true,
+      "expected_text_hits": [
+        "LONGEST POWE"
+      ],
+      "seconds": 33.5
+    },
+    {
+      "id": "dublin_interior",
+      "scene": "interior",
+      "environment": "indoor",
+      "text_expected": null,
+      "expected_texts": [],
+      "building_expected": null,
+      "status": "ok",
+      "model_revision": "0b03b6f15a4a211370fb204aee4e7dd48887ea37",
+      "text_clues": [
+        "١٠٠"
+      ],
+      "building_clues": [],
+      "text_detected": true,
+      "building_detected": false,
+      "expected_text_hits": [],
+      "seconds": 30.2
+    },
+    {
+      "id": "minnesota_snow",
+      "scene": "snow",
+      "environment": "natural",
+      "text_expected": false,
+      "expected_texts": [],
+      "building_expected": false,
+      "status": "ok",
+      "model_revision": "0b03b6f15a4a211370fb204aee4e7dd48887ea37",
+      "text_clues": [
+        "COURTESY TOGETHER.COM"
+      ],
+      "building_clues": [],
+      "text_detected": true,
+      "building_detected": false,
+      "expected_text_hits": [],
+      "seconds": 28.9
+    },
+    {
+      "id": "utah_desert",
+      "scene": "desert",
+      "environment": "natural",
+      "text_expected": false,
+      "expected_texts": [],
+      "building_expected": false,
+      "status": "ok",
+      "model_revision": "0b03b6f15a4a211370fb204aee4e7dd48887ea37",
+      "text_clues": [],
+      "building_clues": [],
+      "text_detected": false,
+      "building_detected": false,
+      "expected_text_hits": [],
+      "seconds": 32.4
+    }
+  ],
+  "truth_corrections": {
+    "singapore_night_street": "Post-result human review on 2026-12-03: image visibly reads LONGEST POWE…; initial label LONGEST POINT was a transcription error. Exact-string score is post hoc.",
+    "dublin_interior": "Post-result definition review on 2026-12-03: interior architectural elements are outside this coarse building-object presence metric."
+  }
+}

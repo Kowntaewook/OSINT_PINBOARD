@@ -4,6 +4,8 @@
 
 사진을 넣으면 EXIF GPS와 촬영 정보를 읽고, Tesseract가 설치되어 있으면 간판·표지 등의 글자를 OCR로 추출합니다. 선택적으로 [GeoCLIP](https://github.com/VicenteVivan/geo-clip)을 설치하면 사진만으로 위치 후보를 생성할 수 있습니다. [Florence-2](https://huggingface.co/florence-community/Florence-2-base-ft)를 설치하면 사진 속 글자, 표지, 건물 외형을 영역 좌표와 함께 자동 추출할 수 있습니다. `photo clues`를 실행하면 OCR 문구나 모델이 제안한 건물·랜드마크 이름을 Wikipedia의 좌표 있는 문서와 대조합니다. 결과는 출처와 근거, 검토 상태와 함께 저장됩니다. GPS·모델·문서 좌표 중 어느 것도 실제 촬영지를 보장하지는 않습니다.
 
+실제 모델 검증에서 새 자연·야간·실내 사진 6장의 GeoCLIP 1순위 후보는 모두 촬영 좌표에서 25 km 이상 떨어졌습니다. 앞선 건물 중심 10장 결과만으로 일반적인 위치 정확도를 기대하지 마세요. 표본과 한계는 [모델 검증 기록](docs/model-validation.md)에 있습니다.
+
 ## 설치
 
 Python 3.11 이상이 필요합니다.
@@ -80,6 +82,13 @@ pinboard relationship-claim add PERSON_ID friend_of --target-person OTHER_PERSON
 pinboard relationship-claim review CLAIM_ID confirmed
 ```
 
+선택한 Bluesky 공개 계정의 최근 게시물(최대 50개)을 조사자가 직접 요청해 문구 후보를 모을 수도 있습니다. 검색 문구는 로컬에서 대조하고, 결과에는 게시물 원문 링크·발췌·계정 DID를 보존합니다. 재검색 시 기존 후보와 기각 상태를 유지합니다. 이는 **미검토 출처 제안**이며 계정 소유자, 친구 관계, 고용 관계를 자동으로 확인하거나 생성하지 않습니다. 작성 시각은 게시물에 기록된 값이므로 원본 출처에서 다시 확인해야 합니다. PEOPLE 화면의 **Scan public posts**에서도 사용할 수 있습니다. 제안에서 관계 주장을 작성할 때는 계정과 선택한 인물을 연결하는 근거를 별도 입력해야 하며, 주장 기록과 내보내기에 게시물 제안 ID·작성자 DID·계정 핸들·해당 근거가 남습니다. 확인된 프로필 연결이 있는지도 화면에 알려주지만 이를 자동으로 신원 확정하지는 않습니다.
+
+```bash
+pinboard social scan CASE_ID alice.bsky.social "김민수" --limit 50
+pinboard social review SUGGESTION_ID dismissed
+```
+
 GitHub와 GitLab 프로필은 별개의 엔터티로 저장해 각각 검토할 수 있습니다. 이전 버전에서 조회한 사용자 이름의 관찰은 그대로 보존되므로, 이전 사건의 서비스별 계정 판단은 다시 조회해 확인하세요. 이메일 주소는 `@` 앞부분의 대소문자를 보존합니다.
 
 수동 근거도 남길 수 있습니다.
@@ -96,6 +105,8 @@ pinboard unlink LINK_ID
 
 그림자가 뚜렷한 사진은 **확인된 촬영 시각과 UTC 오프셋**, 그 시각의 출처, 수직 물체 높이와 같은 단위의 지면 그림자 길이를 입력해 기존 위치 후보와 비교할 수 있습니다. 시간 불확실도(최대 ±180분)와 허용 각도(1–30°)를 지정하며, 진북 기준 그림자 방위각을 알고 있을 때만 방향 오차를 계산합니다. 화면상의 그림자 방향이나 EXIF 회전값은 진북 기준 방위각이 아닙니다. 촬영 시각을 알 수 없는 사진에는 실행하지 마세요. 결과에는 후보마다 불확실도 구간에서 가장 잘 맞은 시각(`sampled_at`)이 표시됩니다. 결과의 `elevation_only`는 고도각만 맞았다는 뜻이고, `within_tolerance`도 입력 가정하의 후보 선별 결과일 뿐 위치 확정이 아닙니다. [NOAA 태양 위치 근사식](https://gml.noaa.gov/grad/solcalc/solareqns.PDF)을 로컬에서 계산하며 기존 위치 후보의 근거·검토 상태를 변경하지 않습니다.
 
+웹의 **Compare a shadow**에서는 EXIF 회전을 적용한 사진에 물체 꼭대기·바닥·그림자 끝을 표시하고 확대해 점을 바로잡을 수 있습니다. 세 점과 이미지 픽셀 거리를 검증 기록에 함께 저장합니다. 사진의 원근 때문에 이 픽셀 거리를 물리 높이나 지면 길이로 환산할 수 없으므로 실제 높이와 그림자 길이는 따로 측정해 입력해야 합니다. 표시하지 않아도 기존 CLI/API 계산은 가능합니다.
+
 ```bash
 pinboard solar add PHOTO_ID --captured-at 2026-06-21T13:00:00+01:00 --time-source "Verified livestream clock" --height 1 --shadow-length 0.5 --uncertainty-minutes 5
 ```
@@ -107,7 +118,7 @@ pinboard serve --port 8787
 pinboard token
 ```
 
-브라우저에서 `http://127.0.0.1:8787`을 열면 영어 인터페이스가 나타납니다. 처음에는 읽기 전용 예시 사건을 보여줍니다. 우측 상단의 연결 아이콘을 눌러 `pinboard token` 값을 입력하면 로컬 사건을 만들고 사진, 엔터티, 관계, 위치 후보를 추가할 수 있습니다. PEOPLE 화면의 **Search a name**에서 공개 프로필 후보를 모으고 **Add person record**에서 동명이인을 별도 기록으로 만든 뒤 사람별 프로필 연결을 검토할 수 있습니다. **Add place**에서 지점을 구분해 등록하고 사람 카드의 **Add claim**에서 출처 있는 친구·근무 관계를 기록합니다. 사진 패널의 **Compare a shadow**는 이미 저장된 위치 후보와 그림자를 비교합니다. **Source lookup**에서는 유형을 직접 지정할 수 있고, 점이 포함된 Bluesky 핸들은 **Bluesky handle only**를 선택하면 도메인 조회로 오인하지 않습니다. 사건은 왼쪽 패널에서 이름·설명을 수정하거나 삭제할 수 있고, 사진은 PHOTOS 화면에서 선택해 표시 이름·조사 메모를 수정하거나 삭제할 수 있습니다. 삭제 전에 확인 창이 뜨며, 사진 삭제 시 해당 파일·위치 후보·시각 단서·태양 검증 기록도 함께 제거됩니다. 사진 표시 이름을 바꿔도 원본 파일명과 해시는 보존됩니다. 토큰은 현재 브라우저 탭의 세션 저장소에만 보관됩니다.
+브라우저에서 `http://127.0.0.1:8787`을 열면 영어 인터페이스가 나타납니다. 처음에는 읽기 전용 예시 사건을 보여줍니다. 우측 상단의 연결 아이콘을 눌러 `pinboard token` 값을 입력하면 로컬 사건을 만들고 사진, 엔터티, 관계, 위치 후보를 추가할 수 있습니다. PEOPLE 화면의 **Search a name**에서 공개 프로필 후보를 모으고 **Add person record**에서 동명이인을 별도 기록으로 만든 뒤 사람별 프로필 연결을 검토할 수 있습니다. **Scan public posts**는 선택한 Bluesky 계정의 공개 게시물에서 문구를 찾아 미검토 제안으로 보여줍니다. **Add place**에서 지점을 구분해 등록하고 사람 카드의 **Add claim**에서 출처 있는 친구·근무 관계를 기록합니다. PHOTOS 화면에는 GPS·GeoCLIP·문서·그림자 단서의 후보별 비교가 나타납니다. 좌표가 없는 OCR·시각 단서는 별도 목록에 두고 거리 비교에서 제외합니다. 사진 패널의 **Compare a shadow**는 이미 저장된 위치 후보와 그림자를 비교합니다. **Source lookup**에서는 유형을 직접 지정할 수 있고, 점이 포함된 Bluesky 핸들은 **Bluesky handle only**를 선택하면 도메인 조회로 오인하지 않습니다. 사건은 왼쪽 패널에서 이름·설명을 수정하거나 삭제할 수 있고, 사진은 PHOTOS 화면에서 선택해 표시 이름·조사 메모를 수정하거나 삭제할 수 있습니다. 삭제 전에 확인 창이 뜨며, 사진 삭제 시 해당 파일·위치 후보·시각 단서·태양 검증 기록도 함께 제거됩니다. 사진 표시 이름을 바꿔도 원본 파일명과 해시는 보존됩니다. 토큰은 현재 브라우저 탭의 세션 저장소에만 보관됩니다.
 
 3D 지구본의 후보를 선택하면 출처, 좌표, 근거, 위치 자체와 원본 시각 단서의 검토 상태를 볼 수 있습니다. 상세 지도는 **Load detailed map**을 누를 때 해당 후보 지역의 타일을 OpenStreetMap 서버에 요청하므로 조회 지역과 접속 IP가 외부 서버에 전달됩니다. 왼쪽의 데이터 레이어와 오른쪽의 근거 패널은 접거나 펼칠 수 있습니다. NETWORK 화면은 사건의 관계 그래프, PEOPLE 화면은 이름별 공개 프로필 후보, PHOTOS 화면은 사진과 추출 단서, ACTIVITY 화면은 관찰 및 분석 기록을 보여줍니다. 지구본용 텍스처는 [three-globe 예제 이미지](https://github.com/vasturiano/three-globe/blob/master/example/img/earth-blue-marble.jpg)를 앱에 포함한 것입니다.
 
@@ -139,9 +150,10 @@ pinboard token
 | 별도 인물 기록 | `POST /api/cases/{case_id}/people`, `PATCH/DELETE /api/people/{person_id}` |
 | 사람별 프로필 연결·검토 | `POST /api/people/{person_id}/profile-matches`, `PATCH/DELETE /api/profile-matches/{match_id}` |
 | 출처 기반 관계 주장 | `POST /api/people/{person_id}/relationship-claims`, `PATCH/DELETE /api/relationship-claims/{claim_id}` |
+| 공개 SNS 게시물 제안 | `POST /api/cases/{case_id}/social/scan`, `PATCH /api/social-suggestions/{suggestion_id}/review` |
 | 사진 업로드 | `POST /api/cases/{case_id}/photos` (`multipart/form-data`, `file`) |
 | 사진 상세·수정·삭제 | `GET/PATCH/DELETE /api/photos/{photo_id}` (`PATCH`: `display_name`, `notes`) |
-| 사진 파일·모델 후보 | `GET /api/photos/{photo_id}/file`, `POST /api/photos/{photo_id}/predict` |
+| 사진 파일·모델 후보 | `GET /api/photos/{photo_id}/file`, `GET /api/photos/{photo_id}/oriented-image`, `POST /api/photos/{photo_id}/predict` |
 | 사진 재분석 | `POST /api/photos/{photo_id}/analyze` |
 | 시각 단서 추출·조회·검토 | `POST /api/photos/{photo_id}/inspect`, `GET /api/photos/{photo_id}/visual-clues`, `PATCH /api/visual-clues/{clue_id}/review` |
 | 사진 단서 장소명 조회 | `POST /api/photos/{photo_id}/clues/search` |
@@ -150,7 +162,7 @@ pinboard token
 | 출처 및 설치 상태 | `GET /api/sources`, `GET /api/capabilities` |
 | ZIP 내보내기 | `GET /api/cases/{case_id}/bundle` |
 
-CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `manifest.json`과 원본 사진이 들어 있습니다. JSON만 필요하면 `pinboard export CASE_ID ./case.json`을 사용하세요. 현재 내보내기 형식은 `schema_version: 4`이며 `visual_clues`, `person_records`, `profile_matches`, `relationship_claims`, `solar_checks` 목록을 포함합니다. 새 검증 기록은 생성 시점의 후보별 계산 결과를 보존하므로 이후 후보를 추가했다면 검증을 다시 실행하세요.
+CLI와 API는 같은 SQLite 데이터를 사용합니다. 내보낸 ZIP에는 `manifest.json`과 원본 사진이 들어 있습니다. JSON만 필요하면 `pinboard export CASE_ID ./case.json`을 사용하세요. 현재 내보내기 형식은 `schema_version: 5`이며 `visual_clues`, `person_records`, `profile_matches`, `relationship_claims`, `social_suggestions`, `solar_checks`, 파생된 `location_comparisons`를 포함합니다. `solar_checks.annotation`에는 사용자가 표시한 사진 점이 들어갈 수 있습니다. 새 검증 기록은 생성 시점의 후보별 계산 결과를 보존하므로 이후 후보를 추가했다면 검증을 다시 실행하세요.
 
 ## 저장과 해석
 
@@ -169,4 +181,4 @@ python -m pip install '.[test]'
 python -m pytest -q
 ```
 
-테스트는 외부 조회와 시각 모델을 모의 처리하며 사건 관리, 동명이인별 프로필 판정, 근거 저장, 사진 업로드, 위치 후보, 시각 단서, ZIP 내보내기, CLI를 확인합니다. ExifTool이 있을 때는 실제 GPS EXIF 추출도 검사합니다. GeoCLIP과 Florence-2는 선택 의존성이며 기본 테스트에는 무거운 모델 실행을 넣지 않았습니다. 설치 환경에서 수행한 실제 모델 추론 및 10장 소표본 위치 평가와 재현 절차는 [모델 검증 기록](docs/model-validation.md)에 있습니다.
+테스트는 외부 조회와 시각 모델을 모의 처리하며 사건 관리, 동명이인별 프로필 판정, 근거 저장, 사진 업로드, 위치 후보, 시각 단서, ZIP 내보내기, CLI를 확인합니다. ExifTool이 있을 때는 실제 GPS EXIF 추출도 검사합니다. GeoCLIP과 Florence-2는 선택 의존성이며 기본 테스트에는 무거운 모델 실행을 넣지 않았습니다. 설치 환경에서 수행한 실제 모델 추론, 기존 10장과 새 장면 유형 6장의 분리 평가 및 재현 절차는 [모델 검증 기록](docs/model-validation.md)에 있습니다.

@@ -1,0 +1,373 @@
+{
+  "protocol": "Camera location vs. GeoCLIP top five unique coordinates; JPEG 960px thumbnail, EXIF stripped",
+  "model": "GeoCLIP",
+  "versions": {
+    "geoclip": "1.3.0",
+    "torch": "2.7.0",
+    "Pillow": "13.0.0"
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "summary": {
+    "total": 6,
+    "ok": 6,
+    "empty": 0,
+    "error": 0,
+    "top1_median_km": 1060.555,
+    "top1_p90_nearest_rank_km": 7420.774,
+    "top1_over_1000_km": 3,
+    "top1_hits": {
+      "1_km": 0,
+      "25_km": 0,
+      "200_km": 0
+    },
+    "top5_median_km": 447.944,
+    "top5_p90_nearest_rank_km": 6636.27,
+    "top5_over_1000_km": 2,
+    "top5_hits": {
+      "1_km": 0,
+      "25_km": 1,
+      "200_km": 1
+    },
+    "by_environment": {
+      "indoor": {
+        "total": 1,
+        "ok": 1,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 462.193,
+        "top1_p90_nearest_rank_km": 462.193,
+        "top1_over_1000_km": 0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top5_median_km": 462.176,
+        "top5_p90_nearest_rank_km": 462.176,
+        "top5_over_1000_km": 0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        }
+      },
+      "natural": {
+        "total": 4,
+        "ok": 4,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 2260.064,
+        "top1_p90_nearest_rank_km": 7420.774,
+        "top1_over_1000_km": 3,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top5_median_km": 912.671,
+        "top5_p90_nearest_rank_km": 6636.27,
+        "top5_over_1000_km": 2,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        }
+      },
+      "night": {
+        "total": 1,
+        "ok": 1,
+        "empty": 0,
+        "error": 0,
+        "top1_median_km": 314.433,
+        "top1_p90_nearest_rank_km": 314.433,
+        "top1_over_1000_km": 0,
+        "top1_hits": {
+          "1_km": 0,
+          "25_km": 0,
+          "200_km": 0
+        },
+        "top5_median_km": 16.015,
+        "top5_p90_nearest_rank_km": 16.015,
+        "top5_over_1000_km": 0,
+        "top5_hits": {
+          "1_km": 0,
+          "25_km": 1,
+          "200_km": 1
+        }
+      }
+    }
+  },
+  "samples": [
+    {
+      "id": "finland_forest",
+      "scene": "forest",
+      "camera_location": [
+        61.236511,
+        25.682069
+      ],
+      "candidates": [
+        {
+          "latitude": 51.05583190917969,
+          "longitude": 7.94950008392334,
+          "score": 0.019237542524933815,
+          "distance_km": 1567.5121268383923
+        },
+        {
+          "latitude": 51.17876434326172,
+          "longitude": 8.48859977722168,
+          "score": 0.017777029424905777,
+          "distance_km": 1534.0225653434054
+        },
+        {
+          "latitude": 50.69023132324219,
+          "longitude": 13.496012687683105,
+          "score": 0.015517055988311768,
+          "distance_km": 1391.6299378607655
+        },
+        {
+          "latitude": 46.02537536621094,
+          "longitude": 15.649296760559082,
+          "score": 0.009190615266561508,
+          "distance_km": 1811.3178654225494
+        },
+        {
+          "latitude": 49.7686653137207,
+          "longitude": 14.636165618896484,
+          "score": 0.009075523354113102,
+          "distance_km": 1448.119352085409
+        }
+      ],
+      "status": "ok",
+      "top1_km": 1567.5121268383923,
+      "top5_km": 1391.6299378607655,
+      "seconds": 8.1,
+      "environment": "natural"
+    },
+    {
+      "id": "nigeria_dry_mountain",
+      "scene": "mountain",
+      "camera_location": [
+        10.156667,
+        9.873611
+      ],
+      "candidates": [
+        {
+          "latitude": 5.192670822143555,
+          "longitude": 36.20771789550781,
+          "score": 0.04212134703993797,
+          "distance_km": 2952.6151024898313
+        },
+        {
+          "latitude": 8.749618530273438,
+          "longitude": 8.344368934631348,
+          "score": 0.0359807088971138,
+          "distance_km": 229.37321517252244
+        },
+        {
+          "latitude": 9.123945236206055,
+          "longitude": 7.505917072296143,
+          "score": 0.03483108431100845,
+          "distance_km": 283.8215347758883
+        },
+        {
+          "latitude": 10.232829093933105,
+          "longitude": 14.41680908203125,
+          "score": 0.03458607569336891,
+          "distance_km": 497.2727003032174
+        },
+        {
+          "latitude": 9.153369903564453,
+          "longitude": 7.540884017944336,
+          "score": 0.03331589698791504,
+          "distance_km": 278.9860199433972
+        }
+      ],
+      "status": "ok",
+      "top1_km": 2952.6151024898313,
+      "top5_km": 229.37321517252244,
+      "seconds": 3.4,
+      "environment": "natural"
+    },
+    {
+      "id": "singapore_night_street",
+      "scene": "night_street",
+      "camera_location": [
+        1.314837,
+        103.891525
+      ],
+      "candidates": [
+        {
+          "latitude": 3.156399965286255,
+          "longitude": 101.743896484375,
+          "score": 0.011410406790673733,
+          "distance_km": 314.4329217347479
+        },
+        {
+          "latitude": 1.3759260177612305,
+          "longitude": 103.75232696533203,
+          "score": 0.0102965347468853,
+          "distance_km": 16.89916980337836
+        },
+        {
+          "latitude": 1.3791669607162476,
+          "longitude": 103.73683166503906,
+          "score": 0.009918412193655968,
+          "distance_km": 18.624783584603936
+        },
+        {
+          "latitude": 1.3309420347213745,
+          "longitude": 103.74835968017578,
+          "score": 0.008857143111526966,
+          "distance_km": 16.01544984328425
+        },
+        {
+          "latitude": 3.152556896209717,
+          "longitude": 101.7479019165039,
+          "score": 0.00809563510119915,
+          "distance_km": 313.81718122706087
+        }
+      ],
+      "status": "ok",
+      "top1_km": 314.4329217347479,
+      "top5_km": 16.01544984328425,
+      "seconds": 3.4,
+      "environment": "night"
+    },
+    {
+      "id": "dublin_interior",
+      "scene": "interior",
+      "camera_location": [
+        53.348418,
+        -6.252856
+      ],
+      "candidates": [
+        {
+          "latitude": 51.5196647644043,
+          "longitude": -0.12700000405311584,
+          "score": 0.0044455258175730705,
+          "distance_km": 462.19333774112863
+        },
+        {
+          "latitude": 51.51960372924805,
+          "longitude": -0.12692199647426605,
+          "score": 0.004427624400705099,
+          "distance_km": 462.2013191871569
+        },
+        {
+          "latitude": 51.51967239379883,
+          "longitude": -0.1272760033607483,
+          "score": 0.004347688052803278,
+          "distance_km": 462.1761499523438
+        },
+        {
+          "latitude": 51.51950454711914,
+          "longitude": -0.1269650012254715,
+          "score": 0.004296244587749243,
+          "distance_km": 462.203965939827
+        },
+        {
+          "latitude": 51.519386291503906,
+          "longitude": -0.1268790066242218,
+          "score": 0.004189284984022379,
+          "distance_km": 462.21546897065843
+        }
+      ],
+      "status": "ok",
+      "top1_km": 462.19333774112863,
+      "top5_km": 462.1761499523438,
+      "seconds": 3.4,
+      "environment": "indoor"
+    },
+    {
+      "id": "minnesota_snow",
+      "scene": "snow",
+      "camera_location": [
+        44.971833,
+        -93.548333
+      ],
+      "candidates": [
+        {
+          "latitude": 44.206451416015625,
+          "longitude": 7.5739569664001465,
+          "score": 0.021996306255459785,
+          "distance_km": 7420.774062512755
+        },
+        {
+          "latitude": 45.22315979003906,
+          "longitude": 6.214828014373779,
+          "score": 0.01907072216272354,
+          "distance_km": 7265.718118838906
+        },
+        {
+          "latitude": 42.77020263671875,
+          "longitude": -6.291216850280762,
+          "score": 0.012418553233146667,
+          "distance_km": 6636.447937430359
+        },
+        {
+          "latitude": 42.76957321166992,
+          "longitude": -6.294478893280029,
+          "score": 0.012397656217217445,
+          "distance_km": 6636.270169872678
+        },
+        {
+          "latitude": 44.18046951293945,
+          "longitude": 7.587174892425537,
+          "score": 0.01210917066782713,
+          "distance_km": 7423.462948466163
+        }
+      ],
+      "status": "ok",
+      "top1_km": 7420.774062512755,
+      "top5_km": 6636.270169872678,
+      "seconds": 3.5,
+      "environment": "natural"
+    },
+    {
+      "id": "utah_desert",
+      "scene": "desert",
+      "camera_location": [
+        40.0351,
+        -112.7832
+      ],
+      "candidates": [
+        {
+          "latitude": 37.72293472290039,
+          "longitude": -118.4490966796875,
+          "score": 0.14828647673130035,
+          "distance_km": 553.5985056377423
+        },
+        {
+          "latitude": 37.466434478759766,
+          "longitude": -118.35054016113281,
+          "score": 0.06326328217983246,
+          "distance_km": 560.7852815863939
+        },
+        {
+          "latitude": 38.52580642700195,
+          "longitude": -118.61234283447266,
+          "score": 0.05538884177803993,
+          "distance_km": 528.9220230068607
+        },
+        {
+          "latitude": 38.028621673583984,
+          "longitude": -117.89016723632812,
+          "score": 0.040608763694763184,
+          "distance_km": 494.2197969402593
+        },
+        {
+          "latitude": 38.88239669799805,
+          "longitude": -117.61024475097656,
+          "score": 0.03790043666958809,
+          "distance_km": 433.7113872308201
+        }
+      ],
+      "status": "ok",
+      "top1_km": 553.5985056377423,
+      "top5_km": 433.7113872308201,
+      "seconds": 3.7,
+      "environment": "natural"
+    }
+  ],
+  "cohort": "Six new camera-location photos selected and pinned before inference; previous ten are a separate pilot"
+}

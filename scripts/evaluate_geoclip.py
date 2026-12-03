@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import platform
 import statistics
 import time
@@ -59,7 +60,7 @@ def prepare_image(sample: dict, image_dir: Path, download: bool) -> Path:
     return path
 
 
-def summarize(rows: list[dict]) -> dict:
+def summarize(rows: list[dict], include_groups: bool = True) -> dict:
     valid = [row for row in rows if row["status"] == "ok"]
     summary = {"total": len(rows), "ok": len(valid),
                "empty": sum(row["status"] == "empty" for row in rows),
@@ -67,10 +68,16 @@ def summarize(rows: list[dict]) -> dict:
     for rank in ("top1", "top5"):
         distances = [row[f"{rank}_km"] for row in valid]
         summary[f"{rank}_median_km"] = round(statistics.median(distances), 3) if distances else None
+        summary[f"{rank}_p90_nearest_rank_km"] = round(sorted(distances)[math.ceil(0.9 * len(distances)) - 1], 3) if distances else None
+        summary[f"{rank}_over_1000_km"] = sum(distance > 1000 for distance in distances)
         summary[f"{rank}_hits"] = {
             f"{threshold}_km": sum(distance <= threshold for distance in distances)
             for threshold in (1, 25, 200)
         }
+    if include_groups:
+        summary["by_environment"] = {environment: summarize(
+            [row for row in rows if row.get("environment") == environment], False)
+            for environment in sorted({row["environment"] for row in rows if row.get("environment")})}
     return summary
 
 
@@ -93,6 +100,7 @@ def main() -> None:
     for sample in samples:
         started = time.monotonic()
         row = {"id": sample["id"], "scene": sample["scene"],
+               "environment": sample.get("environment"),
                "camera_location": [sample["latitude"], sample["longitude"]]}
         try:
             path = prepare_image(sample, args.image_dir, args.download)

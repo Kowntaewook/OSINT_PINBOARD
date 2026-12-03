@@ -1,0 +1,453 @@
+{
+  "purpose": "Four-scene local app workflow; no model accuracy claim",
+  "manifest_sha256": "9fa5562e2dcf58e48ca1c38a06df000acaf0cf29cc0313ff277e978d7b117cd3",
+  "case_id": "ba0e45c78d2a4fb9869c22d251ec6b20",
+  "export_photo_count": 4,
+  "export_integrity": "ok",
+  "samples": [
+    {
+      "id": "day_01",
+      "scene": "daylight_street",
+      "input_sha256": "645edee2f8552cb3c8c0bf615f24b6be7cc605ebfa4abcdafa14a54385215eb6",
+      "photo_id": "6d6df9eab7b04b4da56fc4bfb568a2a8",
+      "ocr_status": "ok: eng",
+      "ocr_text": "Yi\n\nYW\n\nUy\n\nfi\n\ndh\n\nfete\n\nyi\n\n/\n\nnema\n\n=\n\n| le\n\n— sel\n\n=)\n\noY\n\n2 —\n\neS —\n\n2\n\niy\n\n1\n\nik\n\nYp-\n\nBu\n\nFE\n\na\n\nVe\n\na~\n\neee\n\naye\n\nI\"p\n\nfl,\n\nnN\n\n——\n\n——\n\n\\\n\noo\n\nYi\n\nCOMPAN Y\n\nBYRD COOK E\n\n<A,\n\no\\\n\nPe\n\nSone\n\n=e\n\nas\n\nat\n\nes)\n\nHe\n\n/\n\n|\n\n|\n\nf\n\nqi\n\nit\n\n|\n\n=a\n\nil\n\nx\n\nWP,\n\nice)\n\ncal\n\n\\E]\n\n———\n\n=\n\nIN\n\nSe oe\n\nwal\n\nhe\n\n—",
+      "visual_status": "ok",
+      "visual_clues": [
+        {
+          "kind": "scene",
+          "label": "A tall palm tree is standing in front of a store called Byrd Cook E Company. The store front is white and has a red awning over it. The sky above the store is gray."
+        },
+        {
+          "kind": "text",
+          "label": "BYRD COOKE COMPANY"
+        },
+        {
+          "kind": "text",
+          "label": "Byrd's"
+        },
+        {
+          "kind": "text",
+          "label": "R"
+        }
+      ],
+      "geoclip_status": "ok",
+      "candidate_counts": {
+        "exif": 0,
+        "plonk": 5,
+        "geoclip": 5
+      },
+      "model_candidates": {
+        "plonk": [
+          {
+            "latitude": 37.03727340698242,
+            "longitude": -76.07653045654297,
+            "rank": 1
+          },
+          {
+            "latitude": 33.129817962646484,
+            "longitude": -79.6759033203125,
+            "rank": 2
+          },
+          {
+            "latitude": 32.988731384277344,
+            "longitude": -80.05180358886719,
+            "rank": 3
+          },
+          {
+            "latitude": 33.26427459716797,
+            "longitude": -79.27985382080078,
+            "rank": 4
+          },
+          {
+            "latitude": 33.91986846923828,
+            "longitude": -79.97235870361328,
+            "rank": 5
+          }
+        ],
+        "geoclip": [
+          {
+            "latitude": 32.77890396118164,
+            "longitude": -79.93070220947266,
+            "rank": 1
+          },
+          {
+            "latitude": 32.77783203125,
+            "longitude": -79.93216705322266,
+            "rank": 2
+          },
+          {
+            "latitude": 32.77634048461914,
+            "longitude": -79.9309310913086,
+            "rank": 3
+          },
+          {
+            "latitude": 32.77608871459961,
+            "longitude": -79.92957305908203,
+            "rank": 4
+          },
+          {
+            "latitude": 32.78078842163086,
+            "longitude": -79.93148803710938,
+            "rank": 5
+          }
+        ]
+      },
+      "run_statuses": [
+        {
+          "provider": "plonk",
+          "status": "queued"
+        },
+        {
+          "provider": "plonk",
+          "status": "ok"
+        },
+        {
+          "provider": "florence2",
+          "status": "ok"
+        },
+        {
+          "provider": "geoclip",
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "id": "night_01",
+      "scene": "night_street",
+      "input_sha256": "6fefe6013610474bfc660c3a8a59aefe91ea2f52a9e093591824bc920d5ea43f",
+      "photo_id": "9c4af7b322ab495a94ebb18554d8c33b",
+      "ocr_status": "ok: eng",
+      "ocr_text": "277\n\n©}\n\n= lid\n\ni\n\nik\n\nao\n\nak\n\na\n\nFuca\n\nA\n\nMe\n\n: om,\n\ngy ED eee\n\n1Z\n\n&\n\n——",
+      "visual_status": "ok",
+      "visual_clues": [
+        {
+          "kind": "scene",
+          "label": "A man is riding a motorcycle down a street at night. He is wearing a black jacket and black pants. There are cars parked on the side of the street in front of a building."
+        },
+        {
+          "kind": "building",
+          "label": "a building"
+        },
+        {
+          "kind": "building",
+          "label": "a building"
+        },
+        {
+          "kind": "text",
+          "label": "277"
+        }
+      ],
+      "geoclip_status": "ok",
+      "candidate_counts": {
+        "exif": 0,
+        "plonk": 5,
+        "geoclip": 5
+      },
+      "model_candidates": {
+        "plonk": [
+          {
+            "latitude": 38.77178192138672,
+            "longitude": 116.1414566040039,
+            "rank": 1
+          },
+          {
+            "latitude": 38.30060577392578,
+            "longitude": 115.94898223876953,
+            "rank": 2
+          },
+          {
+            "latitude": 37.71392059326172,
+            "longitude": 115.5863037109375,
+            "rank": 3
+          },
+          {
+            "latitude": 39.18112564086914,
+            "longitude": 116.26567077636719,
+            "rank": 4
+          },
+          {
+            "latitude": 40.548160552978516,
+            "longitude": 124.89910125732422,
+            "rank": 5
+          }
+        ],
+        "geoclip": [
+          {
+            "latitude": 31.763639450073242,
+            "longitude": 121.19756317138672,
+            "rank": 1
+          },
+          {
+            "latitude": 29.32602882385254,
+            "longitude": 104.74346160888672,
+            "rank": 2
+          },
+          {
+            "latitude": 31.727218627929688,
+            "longitude": 121.22563171386719,
+            "rank": 3
+          },
+          {
+            "latitude": 31.578535079956055,
+            "longitude": 121.1572265625,
+            "rank": 4
+          },
+          {
+            "latitude": 31.654796600341797,
+            "longitude": 120.75648498535156,
+            "rank": 5
+          }
+        ]
+      },
+      "run_statuses": [
+        {
+          "provider": "plonk",
+          "status": "queued"
+        },
+        {
+          "provider": "plonk",
+          "status": "ok"
+        },
+        {
+          "provider": "florence2",
+          "status": "ok"
+        },
+        {
+          "provider": "geoclip",
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "id": "nature_01",
+      "scene": "nature",
+      "input_sha256": "013c9e0f50269fb632e0813f0c6d8221e1a2d9c1944bafab034d0b4621265ede",
+      "photo_id": "fcbce8f83f894ff2868e3aba7ce4b308",
+      "ocr_status": "ok: eng",
+      "ocr_text": "NON\n\ney\n\n(a\n\na\n\n‘ss\n\nud)\n\narg\n\n4.\n\nhe\n\nJee\n\nSean\n\nfe\n\n, tn\n\nis\n\nWe\n\nee\n\n>\n\ni\n\n“Ue\n\nS\n\noe\n\nnny\n\n=\n\nsk\n\nAit\n\n|\n\nEs.\n\nte\n\nPe\n\n©\n\no\n\nlip\n\nre\n\nre\n\nap\n\nEst\n\n2G\n\nRSE\n\nBS\n\ni\n\nee\n\na,\n\nNy:\n\na\n\nky\n\nHS\n\nie\n\nou\n\noe\n\nYs\n\nae\n\ney\n\noe\n\nifs\n\na\n\ner\n\n&\n\nA\n\n4\n\nJe\n\nie\n\noe\n\noy\n\nof See\n\n7\n\na,\n\noe\n\noe:\n\nLae\n\neZ;\n\ni\n\niS\n\nA.\n\n7G,\n\n“a fe\n\nwe\n\nLe\n\ncues\n\n=?\n\neal\n\nx tip\n\ner\n\nae\n\neS\n\npee\n\ncle\n\nfA\n\nm\n\nag\n\nig\n\n=\n\ne:\n\nbE\n\nci Sp\n\nae\n\nee\n\nog\n\nRage\n\n=\n\ncy\n\nNg Ry\n\nes\n\n5G\n\nyer\n\nree\n\nMe\n\n‘\n\na\n\nPe\n\n&\n\nyd\n\nWW\n\nFs\n\nLi\n\n&\n\nee\n\n“ae\n\nPale\n\noe\n\nEG\n\nCa\n\n3\n\nFie\n\n&\n\n&\n\nae\n\n\"4\n\n,\n\neax\n\n>,\n\naes\n\n<=\n\nee\n\na\n\na¥\n\nuit\n\nBS,\n\nv\n\na\n\niy\n\nnel\n\n&\n\n“4\n\nie\n\ni\n\nLe\n\ngp A,\n\nGs\n\nBR\n\n\\\n\nbaety\n\nEe\n\nse) )\n\na, Me\n\naa\n\na’",
+      "visual_status": "ok",
+      "visual_clues": [
+        {
+          "kind": "scene",
+          "label": "This is an image of a forest. The forest is filled with trees. The trees have green leaves on them. The leaves are large and green. The stems on the trees are thin and brown. There is a pink object in the bottom right corner of the photo. There are leaves on the ground that are dark green."
+        },
+        {
+          "kind": "text",
+          "label": "COURTESY.COM"
+        }
+      ],
+      "geoclip_status": "ok",
+      "candidate_counts": {
+        "exif": 0,
+        "plonk": 5,
+        "geoclip": 5
+      },
+      "model_candidates": {
+        "plonk": [
+          {
+            "latitude": 19.789894104003906,
+            "longitude": -97.4453353881836,
+            "rank": 1
+          },
+          {
+            "latitude": 14.3822021484375,
+            "longitude": -90.22431182861328,
+            "rank": 2
+          },
+          {
+            "latitude": 24.372562408447266,
+            "longitude": -100.55242919921875,
+            "rank": 3
+          },
+          {
+            "latitude": -22.38204002380371,
+            "longitude": -43.13779067993164,
+            "rank": 4
+          },
+          {
+            "latitude": -26.31153106689453,
+            "longitude": -55.42417907714844,
+            "rank": 5
+          }
+        ],
+        "geoclip": [
+          {
+            "latitude": -25.092439651489258,
+            "longitude": -54.5855712890625,
+            "rank": 1
+          },
+          {
+            "latitude": -25.55390167236328,
+            "longitude": -48.78376007080078,
+            "rank": 2
+          },
+          {
+            "latitude": 18.27499771118164,
+            "longitude": 98.37593078613281,
+            "rank": 3
+          },
+          {
+            "latitude": -15.376017570495605,
+            "longitude": -47.462833404541016,
+            "rank": 4
+          },
+          {
+            "latitude": 3.0796658992767334,
+            "longitude": 101.8326187133789,
+            "rank": 5
+          }
+        ]
+      },
+      "run_statuses": [
+        {
+          "provider": "plonk",
+          "status": "queued"
+        },
+        {
+          "provider": "plonk",
+          "status": "ok"
+        },
+        {
+          "provider": "florence2",
+          "status": "ok"
+        },
+        {
+          "provider": "geoclip",
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "id": "inside_01",
+      "scene": "interior",
+      "input_sha256": "84f12d99e172b60bceae7666628eca6022b790c25ae246ab2a947c67085a058b",
+      "photo_id": "c2562f2460ba46eea312956c094a8f66",
+      "ocr_status": "ok: eng",
+      "ocr_text": "fae 4\n\nPuan\n\n= |\n\n—\n\n4\n\niI\n\nSs\n\n|\n\nte\n\na\n\n|",
+      "visual_status": "ok",
+      "visual_clues": [
+        {
+          "kind": "scene",
+          "label": "The inside of a restaurant. There is a long white table with brown stools next to it. There are pictures on the wall above the table."
+        },
+        {
+          "kind": "text",
+          "label": "PLACE YOUR ORDER AT THE TALL TABLE OR TAKE AWAY MEALS"
+        },
+        {
+          "kind": "text",
+          "label": "MAYEAT PASTA"
+        },
+        {
+          "kind": "text",
+          "label": "MAYER PASTTA"
+        },
+        {
+          "kind": "text",
+          "label": "MAYS PASTA"
+        },
+        {
+          "kind": "text",
+          "label": "MAYA PASTI"
+        },
+        {
+          "kind": "text",
+          "label": "MAYES PASTIA"
+        },
+        {
+          "kind": "text",
+          "label": "MAYTASTA"
+        },
+        {
+          "kind": "text",
+          "label": "MAYOAT PASTIE"
+        },
+        {
+          "kind": "text",
+          "label": "MAYDAT PAPTASTE PASTE"
+        }
+      ],
+      "geoclip_status": "ok",
+      "candidate_counts": {
+        "exif": 0,
+        "plonk": 5,
+        "geoclip": 5
+      },
+      "model_candidates": {
+        "plonk": [
+          {
+            "latitude": 40.6206169128418,
+            "longitude": -73.82096099853516,
+            "rank": 1
+          },
+          {
+            "latitude": -37.055580139160156,
+            "longitude": 142.93736267089844,
+            "rank": 2
+          },
+          {
+            "latitude": 44.71342468261719,
+            "longitude": -76.24739837646484,
+            "rank": 3
+          },
+          {
+            "latitude": 45.964866638183594,
+            "longitude": -77.71314239501953,
+            "rank": 4
+          },
+          {
+            "latitude": -37.6944465637207,
+            "longitude": 144.96255493164062,
+            "rank": 5
+          }
+        ],
+        "geoclip": [
+          {
+            "latitude": 33.741058349609375,
+            "longitude": -117.98986053466797,
+            "rank": 1
+          },
+          {
+            "latitude": 34.148441314697266,
+            "longitude": -118.0020751953125,
+            "rank": 2
+          },
+          {
+            "latitude": 43.913814544677734,
+            "longitude": -80.09075164794922,
+            "rank": 3
+          },
+          {
+            "latitude": 33.85435485839844,
+            "longitude": -117.8030776977539,
+            "rank": 4
+          },
+          {
+            "latitude": 44.64604949951172,
+            "longitude": -63.57332992553711,
+            "rank": 5
+          }
+        ]
+      },
+      "run_statuses": [
+        {
+          "provider": "plonk",
+          "status": "queued"
+        },
+        {
+          "provider": "plonk",
+          "status": "ok"
+        },
+        {
+          "provider": "florence2",
+          "status": "ok"
+        },
+        {
+          "provider": "geoclip",
+          "status": "ok"
+        }
+      ]
+    }
+  ]
+}

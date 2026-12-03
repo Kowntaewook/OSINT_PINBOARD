@@ -23,7 +23,8 @@ from osint_pinboard.cli import main
 from osint_pinboard.db import Store
 from osint_pinboard import providers
 from osint_pinboard.geo_worker import oriented_input, unique_candidates
-from osint_pinboard.photos import geoclip_available, predict_locations
+from osint_pinboard.photos import (_coordinate, _exiftool_metadata,
+                                   geoclip_available, predict_locations)
 from osint_pinboard.photos import PhotoAnalysis
 from osint_pinboard.plonk_model import (CFG as PLONK_CFG, DIFF_PLONK_VERSION,
                                        ENCODER as PLONK_ENCODER, ENCODER_REVISION,
@@ -40,6 +41,25 @@ def jpeg() -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG")
     return buffer.getvalue()
+
+
+def test_partial_gps_never_defaults_to_north_or_east():
+    dms = (37, 33, 59)
+    assert _coordinate(dms, None, "N", "S") is None
+    assert _coordinate(dms, "W", "N", "S") is None
+    assert _coordinate(dms, "S", "N", "S") < 0
+
+
+@pytest.mark.skipif(shutil.which("exiftool") is None, reason="ExifTool not installed")
+def test_exiftool_applies_south_west_refs_and_rejects_missing_refs(tmp_path):
+    image = tmp_path / "hemisphere.jpg"
+    image.write_bytes(jpeg())
+    subprocess.run(["exiftool", "-overwrite_original", "-GPSLatitude=37.5665",
+                    "-GPSLongitude=126.9780", str(image)], check=True, capture_output=True)
+    assert _exiftool_metadata(image)[1] is None
+    subprocess.run(["exiftool", "-overwrite_original", "-GPSLatitudeRef=S",
+                    "-GPSLongitudeRef=W", str(image)], check=True, capture_output=True)
+    assert _exiftool_metadata(image)[1] == pytest.approx((-37.5665, -126.978))
 
 
 def test_geoclip_input_respects_exif_orientation(tmp_path):

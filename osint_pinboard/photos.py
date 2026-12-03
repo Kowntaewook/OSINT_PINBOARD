@@ -74,14 +74,15 @@ def _number(value: Any) -> float | None:
         return None
 
 
-def _coordinate(parts: Any, ref: Any) -> float | None:
-    if not isinstance(parts, (list, tuple)) or len(parts) != 3:
+def _coordinate(parts: Any, ref: Any, positive: str, negative: str) -> float | None:
+    hemisphere = str(ref).upper()
+    if hemisphere not in {positive, negative} or not isinstance(parts, (list, tuple)) or len(parts) != 3:
         return None
     values = [_number(part) for part in parts]
     if any(value is None for value in values):
         return None
     value = values[0] + values[1] / 60 + values[2] / 3600  # type: ignore[operator]
-    return -value if str(ref).upper() in {"S", "W"} else value
+    return -value if hemisphere == negative else value
 
 
 def _pillow_metadata(path: Path) -> tuple[dict[str, Any], tuple[float, float] | None]:
@@ -96,8 +97,8 @@ def _pillow_metadata(path: Path) -> tuple[dict[str, Any], tuple[float, float] | 
             gps_ifd = exif.get_ifd(34853)
             if gps_ifd:
                 tags = {ExifTags.GPSTAGS.get(key, key): value for key, value in gps_ifd.items()}
-                lat = _coordinate(tags.get("GPSLatitude"), tags.get("GPSLatitudeRef"))
-                lon = _coordinate(tags.get("GPSLongitude"), tags.get("GPSLongitudeRef"))
+                lat = _coordinate(tags.get("GPSLatitude"), tags.get("GPSLatitudeRef"), "N", "S")
+                lon = _coordinate(tags.get("GPSLongitude"), tags.get("GPSLongitudeRef"), "E", "W")
                 if lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
                     metadata["gps_latitude"] = lat
                     metadata["gps_longitude"] = lon
@@ -111,6 +112,7 @@ def _exiftool_metadata(path: Path) -> tuple[dict[str, Any], tuple[float, float] 
     if not shutil.which("exiftool"):
         return None
     command = ["exiftool", "-j", "-n", "-G1", "-s", "-GPSLatitude", "-GPSLongitude",
+               "-GPSLatitudeRef", "-GPSLongitudeRef",
                "-DateTimeOriginal", "-CreateDate", "-Make", "-Model", "-ImageWidth",
                "-ImageHeight", "-Orientation", str(path)]
     try:
@@ -119,8 +121,27 @@ def _exiftool_metadata(path: Path) -> tuple[dict[str, Any], tuple[float, float] 
             return None
         raw = json.loads(result.stdout)[0]
         metadata = {key: value for key, value in raw.items() if key != "SourceFile"}
-        lat = next((_number(value) for key, value in raw.items() if key.endswith(":GPSLatitude")), None)
-        lon = next((_number(value) for key, value in raw.items() if key.endswith(":GPSLongitude")), None)
+        # EXIF GPS DMS values are unsigned; their Ref tags carry the hemisphere.
+        # ExifTool also supplies a signed Composite pair when both refs exist.
+        lat = _number(raw.get("Composite:GPSLatitude"))
+        lon = _number(raw.get("Composite:GPSLongitude"))
+        if lat is None or lon is None:
+            lat, lon = None, None
+            groups = {key.split(":", 1)[0] for key in raw if key.endswith(":GPSLatitude")}
+            for group in ["GPS", *sorted(groups - {"GPS", "Composite"})]:
+                pair_lat, pair_lon = (_number(raw.get(f"{group}:GPSLatitude")),
+                                      _number(raw.get(f"{group}:GPSLongitude")))
+                if pair_lat is None or pair_lon is None:
+                    continue
+                if group == "GPS":
+                    lat_ref, lon_ref = (str(raw.get("GPS:GPSLatitudeRef", "")).upper(),
+                                        str(raw.get("GPS:GPSLongitudeRef", "")).upper())
+                    if lat_ref not in {"N", "S"} or lon_ref not in {"E", "W"}:
+                        continue
+                    pair_lat = -abs(pair_lat) if lat_ref == "S" else abs(pair_lat)
+                    pair_lon = -abs(pair_lon) if lon_ref == "W" else abs(pair_lon)
+                lat, lon = pair_lat, pair_lon
+                break
         if lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
             metadata["gps_latitude"] = lat
             metadata["gps_longitude"] = lon

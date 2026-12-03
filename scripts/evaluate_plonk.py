@@ -24,7 +24,9 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, default=Path("docs/street-evaluation-manifest.json"))
     parser.add_argument("--image-dir", type=Path, default=Path("/tmp/osint-street-evaluation"))
     parser.add_argument("--output", type=Path, default=Path("/tmp/osint-street-evaluation/plonk-development.json"))
-    parser.add_argument("--split", choices=("development", "final", "final_v2", "final_v3"), default="development")
+    parser.add_argument("--split", choices=("development", "final", "final_v2", "final_v3"),
+                        default="development", help="Select a 60-photo street benchmark split")
+    parser.add_argument("--all", action="store_true", help="Evaluate every row of a custom manifest")
     parser.add_argument("--cfg", type=float, default=0.0,
                         help="Classifier-free guidance scale (historical baseline: 0)")
     parser.add_argument("--sample-count", type=int, default=SAMPLES_PER_IMAGE,
@@ -34,10 +36,14 @@ def main() -> None:
         parser.error("cfg must be 0–10 and sample-count must be 1–1024")
     import hashlib
     manifest_sha256 = hashlib.sha256(args.manifest.read_bytes()).hexdigest()
-    photos = [row for row in json.loads(args.manifest.read_text(encoding="utf-8"))
-              if row["split"] == args.split]
-    if len(photos) != 60:
-        raise ValueError(f"Expected 60 {args.split} photos, got {len(photos)}")
+    photos = json.loads(args.manifest.read_text(encoding="utf-8"))
+    if args.all:
+        if not photos:
+            raise ValueError("Manifest contains no photos")
+    else:
+        photos = [row for row in photos if row.get("split") == args.split]
+        if len(photos) != 60:
+            raise ValueError(f"Expected 60 {args.split} photos, got {len(photos)}")
 
     import torch
 
@@ -45,8 +51,8 @@ def main() -> None:
     rows = []
     for photo in photos:
         started = time.monotonic()
-        row = {"id": photo["id"], "scene": photo["scene"], "environment": photo["environment"],
-               "country": photo["country"], "camera_location": [photo["latitude"], photo["longitude"]],
+        row = {"id": photo["id"], "scene": photo["scene"], "environment": photo.get("environment"),
+               "country": photo.get("country"), "camera_location": [photo["latitude"], photo["longitude"]],
                "input_sha256": photo["input_sha256"], "seed": seed_for_photo_sha256(photo["input_sha256"])}
         try:
             path = prepare_image(photo, args.image_dir, False)
@@ -86,7 +92,8 @@ def main() -> None:
               "encoder_weight_sha256": sha256_file(Path(model.pinned_encoder_dir) / "pytorch_model.bin"),
               "manifest_sha256": manifest_sha256,
               "versions": {name: version(name) for name in ("diff-plonk", "torch", "transformers", "Pillow")},
-              "platform": platform.platform(), "split": args.split, "summary": summary, "samples": rows}
+              "platform": platform.platform(), "split": None if args.all else args.split,
+              "summary": summary, "samples": rows}
     output = args.output.with_name(args.output.stem + ".failed.json") if result["summary"]["error"] else args.output
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

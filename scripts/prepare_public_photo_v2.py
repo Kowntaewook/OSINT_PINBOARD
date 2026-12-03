@@ -34,7 +34,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", type=Path, default=Path("docs/public-photo-v2-plan.json"))
     parser.add_argument("--manifest", type=Path, default=Path("docs/public-photo-v2-manifest.json"))
-    parser.add_argument("--image-dir", type=Path, default=Path("/private/tmp/osint-public-photo-v2"))
+    parser.add_argument("--image-dir", type=Path, default=Path("/tmp/osint-public-photo-v2"))
     args = parser.parse_args()
     plan = json.loads(args.plan.read_text(encoding="utf-8"))
     if len(plan) != 12 or len({row["title"] for row in plan}) != 12:

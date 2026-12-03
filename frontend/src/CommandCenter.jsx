@@ -216,7 +216,7 @@ function FormModal({ kind, target, onClose, onSubmit, onDemo, snapshot, busy, de
   const [searchSources, setSearchSources] = useState(['wikipedia', 'osm', 'bluesky']);
   const [handleOptions, setHandleOptions] = useState([]);
   const [selectedHandles, setSelectedHandles] = useState([]);
-  const [accountSites, setAccountSites] = useState(['GitHub', 'GitLab', 'Reddit']);
+  const [accountSites, setAccountSites] = useState(capabilities?.maigret_accounts === false ? ['Instagram', 'Facebook'] : ['GitHub', 'GitLab', 'Reddit']);
   closeRef.current = onClose;
   useEffect(() => {
     const form = formRef.current;
@@ -302,8 +302,8 @@ function FormModal({ kind, target, onClose, onSubmit, onDemo, snapshot, busy, de
       {input('Name to investigate', 'value', { required: true, autoFocus: true, maxLength: 120, placeholder: 'Full name' })}
       {handleOptions.length > 0 && <><p className="cc-form-note">Select suggested usernames (up to six total):</p><div className="cc-phrase-options" aria-label="Suggested usernames">{handleOptions.map(handle => <label key={handle}><input type="checkbox" checked={selectedHandles.includes(handle)} disabled={!selectedHandles.includes(handle) && accountHandles.length >= 6} onChange={event => setSelectedHandles(current => event.target.checked ? [...current, handle] : current.filter(value => value !== handle))}/><span><strong>@{handle}</strong></span></label>)}</div></>}
       {input('Known usernames, comma-separated', 'account_handle', { placeholder: 'Optional; max six including suggestions' })}
-      <p className="cc-form-note">Public sites to check:</p><div className="cc-phrase-options" aria-label="Account sites">{['GitHub', 'GitLab', 'Reddit', 'Instagram', 'Facebook'].map(site => <label key={site}><input type="checkbox" checked={accountSites.includes(site)} onChange={event => setAccountSites(current => event.target.checked ? [...current, site] : current.filter(value => value !== site))}/><span><strong>{site}</strong><small>{['Instagram', 'Facebook'].includes(site) ? 'May require login or block automated checks' : 'Public profile check'}</small></span></label>)}</div>
-      <p className="cc-form-note">X is searched in your browser. Open <SocialSearchLinks query={values.value}/> and import a visible account with its source URL. Blocked and unknown checks remain distinct from absent accounts.{capabilities?.account_checks === false ? ' Install the accounts extra to enable checks.' : ''}</p>
+      <p className="cc-form-note">Public sites to check:</p><div className="cc-phrase-options" aria-label="Account sites">{['GitHub', 'GitLab', 'Reddit', 'Instagram', 'Facebook'].map(site => { const requiresExtra = !['Instagram', 'Facebook'].includes(site); return <label key={site}><input type="checkbox" checked={accountSites.includes(site)} disabled={requiresExtra && capabilities?.maigret_accounts === false} onChange={event => setAccountSites(current => event.target.checked ? [...current, site] : current.filter(value => value !== site))}/><span><strong>{site}</strong><small>{requiresExtra ? (capabilities?.maigret_accounts === false ? 'Install the accounts extra' : 'Public profile check') : 'Exact public page check; may be blocked'}</small></span></label>; })}</div>
+      <p className="cc-form-note">X is searched in your browser. Open <SocialSearchLinks query={values.value}/> and import a visible account with its source URL. Blocked and unknown checks remain distinct from absent accounts.</p>
     </>}
     {kind === 'profileImport' && <>
       <p className="cc-form-note">Save a profile you observed in public X, Instagram, or Facebook search. Record where you found it. This creates an unreviewed name search lead, not a verified person–account link.</p>

@@ -79,7 +79,8 @@ class Pinboard:
                 "geoclip": geoclip_available(),
                 "plonk": plonk_available(),
                 "indexed_social_search": indexed_social_available(),
-                "account_checks": maigret_available(),
+                "account_checks": True,
+                "maigret_accounts": maigret_available(),
                 "street_reference": megaloc_available(),
                 "vision": vision_available()}
 
@@ -97,8 +98,8 @@ class Pinboard:
                           sites: list[str]) -> dict[str, Any]:
         canonical, normalized = normalize("person", name)
         handles, sites = selected_handles(handles), selected_sites(sites)
-        if not maigret_available():
-            raise RuntimeError("Install the accounts extra (maigret==0.6.7) to check public usernames")
+        if any(site not in {"Instagram", "Facebook"} for site in sites) and not maigret_available():
+            raise RuntimeError("Install the accounts extra (maigret==0.6.7) for GitHub, GitLab, or Reddit checks")
         self.store.require_case(case_id)
         started, batch_id = now(), new_id()
         subject = self.store.upsert_entity(case_id, "person", canonical, normalized)
@@ -113,7 +114,9 @@ class Pinboard:
             profile, profile_key = normalize("profile", profile_url)
             entity = self.store.upsert_entity(case_id, "profile", profile, profile_key,
                                               f"{check['site']}: @{check['handle']}")
-            self.store.add_observation(case_id, entity["id"], "Maigret public check",
+            source = ("Public profile page check" if check["site"] in {"Instagram", "Facebook"}
+                      else "Maigret public check")
+            self.store.add_observation(case_id, entity["id"], source,
                                        f"Public {check['site']} profile found for username {check['handle']}; owner unverified",
                                        profile_url, {"platform": check["site"], "handle": check["handle"],
                                                      "match_basis": "username_candidate_presence",
@@ -124,7 +127,7 @@ class Pinboard:
                   for status in ("found", "not_found", "blocked", "unknown")}
         run_status = ("partial" if counts["blocked"] or counts["unknown"] else
                       "ok" if counts["found"] else "empty")
-        self.store.add_run(case_id, subject["id"], "maigret_accounts", run_status,
+        self.store.add_run(case_id, subject["id"], "public_accounts", run_status,
                            f"{len(handles)} handles; {len(sites)} sites; {counts}", started)
         return {"subject": subject, "batch_id": batch_id, "checks": records,
                 "counts": counts, "saved": saved}

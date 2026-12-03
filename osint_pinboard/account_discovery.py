@@ -8,8 +8,11 @@ import importlib.util
 import logging
 import re
 import unicodedata
+from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urlsplit
+
+import httpx
 
 from .subjects import normalize
 
@@ -22,6 +25,7 @@ SITES = {
 }
 MAX_HANDLES = 6
 MAX_SITES = 5
+PUBLIC_PAGE_SITES = {"Instagram", "Facebook"}
 BLOCK_MARKERS = re.compile(r"captcha|cloudflare|rate.?limit|too many requests|forbidden|login required|sign.?in required|access denied", re.I)
 
 
@@ -73,6 +77,69 @@ def _allowed_site_url(url: str, site: str) -> bool:
         return False
 
 
+class _PageMetadata(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.tags: dict[str, str] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if tag == "meta" and values.get("property") in {"og:url", "og:title"}:
+            self.tags[values["property"]] = values.get("content") or ""
+        elif tag == "link" and values.get("rel") == "canonical":
+            self.tags["canonical"] = values.get("href") or ""
+
+
+def _public_page_check(handle: str, site: str) -> dict[str, Any]:
+    """Check exact public page metadata; generic/login pages never prove absence."""
+    if site not in PUBLIC_PAGE_SITES:
+        raise ValueError("Public page check supports Instagram and Facebook")
+    url = (f"https://www.instagram.com/{handle}/" if site == "Instagram" else
+           f"https://www.facebook.com/{handle}")
+    result = {"handle": handle, "site": site, "status": "unknown", "profile_url": None,
+              "http_status": None, "reason": "Public page did not confirm this username"}
+    try:
+        with httpx.Client(timeout=8, follow_redirects=False,
+                          headers={"User-Agent": "Mozilla/5.0", "Accept-Encoding": "identity"}) as client:
+            with client.stream("GET", url) as response:
+                result["http_status"] = response.status_code
+                if response.status_code in {401, 403, 429}:
+                    result.update(status="blocked", reason=f"HTTP {response.status_code} access restriction")
+                    return result
+                if response.is_redirect:
+                    result["reason"] = "Public page redirected; account status unverified"
+                    return result
+                if response.status_code != 200:
+                    result["reason"] = f"HTTP {response.status_code}; absence unverified"
+                    return result
+                if "text/html" not in response.headers.get("content-type", "").lower():
+                    result["reason"] = "Unexpected public page content type"
+                    return result
+                body = bytearray()
+                for chunk in response.iter_bytes():
+                    body.extend(chunk)
+                    if len(body) > 2_000_000:
+                        result["reason"] = "Public page exceeded response limit"
+                        return result
+    except (httpx.HTTPError, ValueError) as exc:
+        result["reason"] = f"Public page request failed: {type(exc).__name__}"
+        return result
+    metadata = _PageMetadata()
+    metadata.feed(body.decode("utf-8", errors="replace"))
+    expected = urlsplit(url)
+    def exact_account(value: str) -> bool:
+        if not _allowed_site_url(value, site):
+            return False
+        parsed = urlsplit(value)
+        return (parsed.path.rstrip("/").casefold() == expected.path.rstrip("/").casefold()
+                and not parsed.query and not parsed.fragment)
+    if (metadata.tags.get("og:title") and exact_account(metadata.tags.get("og:url", ""))
+            and exact_account(metadata.tags.get("canonical", ""))):
+        result.update(status="found", profile_url=url,
+                      reason="Exact canonical and og:url on public profile page")
+    return result
+
+
 def _check_result(handle: str, site: str, row: dict[str, Any] | None) -> dict[str, Any]:
     if not isinstance(row, dict):
         return {"handle": handle, "site": site, "status": "unknown", "profile_url": None,
@@ -92,7 +159,7 @@ def _check_result(handle: str, site: str, row: dict[str, Any] | None) -> dict[st
         status = "unknown"
     elif raw_status == "CLAIMED" and isinstance(profile_url, str) and _allowed_site_url(profile_url, site):
         status = "found"
-    elif raw_status == "AVAILABLE" and http_status in {200, 404, 410} and not getattr(result, "error", None):
+    elif raw_status == "AVAILABLE" and site not in PUBLIC_PAGE_SITES and http_status in {200, 404, 410} and not getattr(result, "error", None):
         status = "not_found"
     else:
         status = "unknown"
@@ -102,19 +169,24 @@ def _check_result(handle: str, site: str, row: dict[str, Any] | None) -> dict[st
 
 
 def check_public_accounts(handles: list[str], sites: list[str]) -> list[dict[str, Any]]:
-    """Use Maigret's bundled site rules without recursion, updates, or mirrors."""
+    """Use pinned Maigret rules and strict public-page checks without recursion."""
     handles, sites = selected_handles(handles), selected_sites(sites)
-    if not maigret_available():
-        raise RuntimeError("Install the accounts extra (maigret==0.6.7) to check public usernames")
-    from maigret import search as maigret_search
-    from maigret.sites import MaigretDatabase
-
-    path = importlib.resources.files("maigret").joinpath("resources/data.json")
-    database = MaigretDatabase().load_from_path(str(path))
+    maigret_sites = [site for site in sites if site not in PUBLIC_PAGE_SITES]
+    database = None
+    maigret_search = None
+    if maigret_sites:
+        if not maigret_available():
+            raise RuntimeError("Install the accounts extra (maigret==0.6.7) for GitHub, GitLab, or Reddit checks")
+        from maigret import search as maigret_search
+        from maigret.sites import MaigretDatabase
+        path = importlib.resources.files("maigret").joinpath("resources/data.json")
+        database = MaigretDatabase().load_from_path(str(path))
     site_dict = {}
     unsupported = set()
     for site in sites:
-        definition = database.sites_dict.get(site)
+        if site in PUBLIC_PAGE_SITES:
+            continue
+        definition = database.sites_dict.get(site) if database else None
         templates = (definition.url, definition.url_probe or definition.url) if definition else ()
         if not definition or definition.disabled or any(
                 not _allowed_site_url(template.replace("{username}", "sampleuser"), site)
@@ -132,13 +204,16 @@ def check_public_accounts(handles: list[str], sites: list[str]) -> list[dict[str
                 rows = await maigret_search(username=handle, site_dict=site_dict,
                                             logger=logger, timeout=8, max_connections=3,
                                             is_parsing_enabled=False, retries=0,
-                                            no_progressbar=True)
+                                            no_progressbar=True) if site_dict else {}
             except Exception as exc:
                 rows = {}
                 failure = f"Site checks failed: {type(exc).__name__}"
             else:
                 failure = None
             for site in sites:
+                if site in PUBLIC_PAGE_SITES:
+                    checks.append(await asyncio.to_thread(_public_page_check, handle, site))
+                    continue
                 item = _check_result(handle, site, rows.get(site))
                 if site in unsupported:
                     item.update(status="unknown", profile_url=None, reason="Site rule unavailable or disabled")

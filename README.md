@@ -8,7 +8,7 @@
 
 별도로 사전 고정한 공개 거리 사진 120장에서는 GeoCLIP 1순위가 25 km 이내인 경우가 **0/120장**이었습니다. 상위 5개도 각 60장 분할에서 2장씩만 25 km 이내였습니다. [평가 규약](docs/street-benchmark-protocol.md)과 [최종 결과](docs/street-final-report.md)를 확인하세요. 모델 좌표는 조사할 후보이며 촬영지 확정이 아닙니다.
 
-앱과 동일한 사진 해시 기반 난수 시드로 고정한 새 공개 거리 사진 60장에서는 PLONK 모델이 25 km 이내 1순위 **11/60장**, 상위 5개 중 **21/60장**이었습니다. 같은 사진의 GeoCLIP은 각각 **1/60장**, **3/60장**이었습니다. 그래도 사전 제품 기준인 70%/85%에는 크게 못 미칩니다. [모델 개선 평가](docs/street-model-improvement-report.md), [샘플링 재시험](docs/plonk-sampling-development-report.md), [공개 사진 실사용 흐름 점검](docs/public-photo-workflow-report.md)에 결과와 한계를 기록했습니다. 후보는 항상 사람의 검토가 필요합니다.
+앱과 동일한 사진 해시 기반 난수 시드로 고정한 새 공개 거리 사진 60장에서는 PLONK 모델이 25 km 이내 1순위 **11/60장**, 상위 5개 중 **21/60장**이었습니다. 같은 사진의 GeoCLIP은 각각 **1/60장**, **3/60장**이었습니다. 별도로 고정한 거리·야간·자연·실내 공개 사진 12장에서는 GeoCLIP 1순위 **5/12장**, PLONK **2/12장**으로 결과가 뒤집혔습니다. 따라서 일반 사진에서 어느 모델이 낫다고 단정할 수 없고, 사전 제품 기준인 70%/85%에도 크게 못 미칩니다. [거리 모델 평가](docs/street-model-improvement-report.md), [샘플링 재시험](docs/plonk-sampling-development-report.md), [혼합 장면 진단](docs/public-photo-v2-report.md)에 결과와 한계를 기록했습니다. 후보는 항상 사람의 검토가 필요합니다.
 
 ## 설치
 
@@ -92,7 +92,7 @@ pinboard lookup CASE_ID "Ada Lovelace" --type person
 
 동명이인은 사건 안에 **별도의 person record**를 만들고 구분 정보를 적어 관리합니다. 이름 검색 결과는 공통 후보로 남고, 조사자가 공개 프로필을 각 사람 기록에 연결합니다. 확인·기각은 **사람–프로필 연결별**로 저장되며 프로필 엔터티 자체의 검토 상태나 다른 동명이인의 판정을 바꾸지 않습니다. 연결에는 근거 메모가 필요하고, 출처 URL을 함께 저장할 수 있습니다. 같은 이름 검색을 다시 실행해도 기존 연결과 판정은 유지됩니다. PEOPLE 화면에서 사람 기록을 만들고 프로필을 연결·검토할 수 있으며 CLI에서도 가능합니다.
 
-공개 웹 검색에 색인되지 않은 계정은 별도의 **선택형 사용자명 확인**으로 조사할 수 있습니다. `python -m pip install '.[accounts]'`로 고정 버전 Maigret을 설치한 후 PEOPLE 화면에서 `Check handles`를 선택하거나 아래 CLI를 사용합니다. 이름에서 최대 6개 후보 사용자명을 로컬로 제안하지만 직접 선택한 사용자명만 지정 사이트에 전송합니다. GitHub·GitLab·Reddit을 기본 선택하며 Instagram·Facebook은 선택할 수 있으나 로그인 요구·호출 제한으로 `blocked` 또는 `unknown`이 나올 수 있습니다. X API는 사용하지 않습니다. 결과는 사이트별 `found`, `not_found`, `blocked`, `unknown`으로 보존됩니다. `found`는 공개 페이지 존재만 뜻하며 실제 인물의 계정이라는 뜻이 아닙니다. 비공개 콘텐츠나 플랫폼에서 접근을 막은 계정은 확인할 수 없습니다.
+공개 웹 검색에 색인되지 않은 계정은 별도의 **선택형 사용자명 확인**으로 조사할 수 있습니다. PEOPLE 화면에서 `Check handles`를 선택하거나 아래 CLI를 사용합니다. 이름에서 최대 6개 후보 사용자명을 로컬로 제안하지만 직접 선택한 사용자명만 지정 사이트에 전송합니다. Instagram·Facebook의 공개 페이지 확인은 기본 설치로 가능하고, GitHub·GitLab·Reddit까지 확인하려면 `python -m pip install '.[accounts]'`로 고정 버전 Maigret을 설치해야 합니다. Instagram·Facebook은 공개 프로필 페이지의 정확한 canonical URL과 `og:url`이 해당 사용자명과 일치할 때만 `found`로 저장합니다. 로그인 화면·일반 200 응답·리다이렉트·애매한 404는 계정 부재를 증명하지 않으므로 `unknown` 또는 `blocked`로 둡니다. X API는 사용하지 않습니다. 결과는 사이트별 `found`, `not_found`, `blocked`, `unknown`으로 보존됩니다. `found`는 공개 페이지 존재만 뜻하며 실제 인물의 계정이라는 뜻이 아닙니다. 비공개 콘텐츠나 플랫폼에서 접근을 막은 계정은 확인할 수 없습니다.
 
 ```bash
 pinboard accounts preview "Jane Doe"

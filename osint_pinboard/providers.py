@@ -439,10 +439,22 @@ def indexed_social_people(name: str, platform: str) -> LookupResult:
 
     site = {"X": "x.com", "Instagram": "instagram.com", "Facebook": "facebook.com"}[platform]
     query = f'site:{site} "{name}"'
-    try:
-        results = DDGS(timeout=8).text(query, region="wt-wt", max_results=10)
-    except Exception as exc:
-        raise ProviderError(f"Web index search failed: {type(exc).__name__}") from exc
+    results = None
+    failures = []
+    region = "kr-kr" if re.search(r"[가-힣]", name) else "wt-wt"
+    attempts = [("yahoo", region)]
+    if region != "wt-wt":
+        attempts.append(("yahoo", "wt-wt"))
+    attempts.append(("auto", region))
+    for backend, search_region in attempts:
+        try:
+            results = DDGS(timeout=8).text(query, region=search_region, max_results=10,
+                                           backend=backend)
+            break
+        except Exception as exc:
+            failures.append(f"{backend}/{search_region}: {type(exc).__name__}")
+    if results is None:
+        raise ProviderError("Web index search failed: " + ", ".join(failures))
     if not isinstance(results, list):
         raise ProviderError("Unexpected web index response")
     findings: list[Finding] = []

@@ -51,6 +51,7 @@ def test_indexed_social_search_filters_page_titles_and_saves_unreviewed_leads(tm
 
         def text(self, query, **kwargs):
             assert kwargs["max_results"] == 10 and '"Jane Doe"' in query
+            assert kwargs["backend"] == "yahoo" and kwargs["region"] == "wt-wt"
             return pages[query.split("site:", 1)[1].split(" ", 1)[0]]
 
     monkeypatch.setattr(providers, "indexed_social_available", lambda: True)
@@ -72,3 +73,24 @@ def test_indexed_social_search_filters_page_titles_and_saves_unreviewed_leads(tm
                    for ob in snapshot["observations"] if ob["source"] == "Web index (DDGS)")
     finally:
         board.close()
+
+
+def test_indexed_social_retries_another_engine_after_timeout(monkeypatch):
+    calls = []
+
+    class FakeDDGS:
+        def __init__(self, **kwargs):
+            assert kwargs["timeout"] == 8
+
+        def text(self, query, **kwargs):
+            calls.append((kwargs["backend"], kwargs["region"]))
+            if kwargs["backend"] == "yahoo":
+                raise TimeoutError("index unavailable")
+            return [{"title": "장준민 (@example) / X", "href": "https://x.com/example"}]
+
+    monkeypatch.setattr(providers, "indexed_social_available", lambda: True)
+    monkeypatch.setitem(sys.modules, "ddgs", types.SimpleNamespace(DDGS=FakeDDGS))
+    result = providers.indexed_social_people("장준민", "X")
+    assert result.status == "ok" and len(result.findings) == 1
+    assert calls == [("yahoo", "kr-kr"), ("yahoo", "wt-wt"),
+                     ("auto", "kr-kr")]
